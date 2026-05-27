@@ -29,15 +29,15 @@
         <form id="profileForm" class="profile-form">
           <label>
             高考分数
-            <input name="score" type="number" min="0" max="750" placeholder="例如 600" required />
+            <input id="score" name="score" type="number" min="0" max="750" placeholder="例如 600" required />
           </label>
           <label>
             全省位次
-            <input name="rank" type="number" min="1" placeholder="例如 25000，不填则估算" />
+            <input id="rank" name="rank" type="number" min="1" placeholder="例如 25000，不填则估算" />
           </label>
           <label>
             选科
-            <select name="subject" required>
+            <select id="subject" name="subject" required>
               <option value="">请选择</option>
               <option value="物理">物理</option>
               <option value="历史">历史</option>
@@ -46,7 +46,7 @@
           </label>
           <label>
             性别
-            <select name="gender">
+            <select id="gender" name="gender">
               <option value="未填写">不填</option>
               <option value="男">男</option>
               <option value="女">女</option>
@@ -54,15 +54,15 @@
           </label>
           <label>
             城市偏好
-            <input name="cityPreference" placeholder="例如 杭州 / 宁波 / 不限" />
+            <input id="cityPreference" name="cityPreference" placeholder="例如 杭州 / 宁波 / 不限" />
           </label>
           <label>
             专业偏好
-            <input name="majorPreference" placeholder="例如 计算机 / 医学 / 师范" required />
+            <input id="majorPreference" name="majorPreference" placeholder="例如 计算机 / 医学 / 师范" required />
           </label>
           <label>
             家庭预算
-            <select name="budget">
+            <select id="budget" name="budget">
               <option value="">不限制</option>
               <option value="低">优先低学费</option>
               <option value="中">可接受中等学费</option>
@@ -71,7 +71,7 @@
           </label>
           <label>
             风险偏好
-            <select name="riskPreference">
+            <select id="riskPreference" name="riskPreference">
               <option value="稳妥">稳妥</option>
               <option value="均衡">均衡</option>
               <option value="冲刺">冲刺</option>
@@ -80,11 +80,11 @@
 
           <div class="toggles">
             <label class="check">
-              <input name="allowPrivate" type="checkbox" checked />
+              <input id="allowPrivate" name="allowPrivate" type="checkbox" checked />
               接受民办院校
             </label>
             <label class="check">
-              <input name="allowCooperation" type="checkbox" checked />
+              <input id="allowCooperation" name="allowCooperation" type="checkbox" checked />
               接受中外合作
             </label>
           </div>
