@@ -13,27 +13,47 @@ class ProfileTests(unittest.TestCase):
 
         self.assertEqual(estimate_rank_from_score(605, rows), 26000)
 
-    def test_normalize_profile_requires_score_subject_and_major(self):
+    def test_normalize_profile_requires_score_three_subjects_and_major(self):
         with self.assertRaises(ValueError) as error:
-            normalize_profile({"score": "", "subject": "", "majorPreference": ""}, [])
+            normalize_profile({"score": "", "subjects": ["物理"], "majorPreferences": []}, [])
 
-        self.assertIn("高考分数", str(error.exception))
-        self.assertIn("选科", str(error.exception))
-        self.assertIn("专业偏好", str(error.exception))
+        message = str(error.exception)
+        self.assertIn("高考分数", message)
+        self.assertIn("选科必须正好选择3门", message)
+        self.assertIn("专业偏好", message)
 
-    def test_normalize_profile_estimates_rank_when_missing(self):
+    def test_normalize_profile_accepts_zhejiang_7_choose_3(self):
         profile = normalize_profile(
             {
-                "score": "601",
+                "score": "655",
                 "rank": "",
-                "subject": "物理",
-                "majorPreference": "计算机",
+                "subjects": ["物理", "化学", "生物"],
+                "directionType": "理工类",
+                "provincePreferences": ["浙江", "上海"],
+                "majorCategories": ["计算机类", "工科类"],
+                "majorPreferences": ["计算机科学与技术", "软件工程"],
             },
-            [{"score": 600, "rank": 26000}],
+            [{"score": 650, "rank": 7000}],
         )
 
-        self.assertEqual(profile["rank"], 26000)
+        self.assertEqual(profile["subjects"], ["物理", "化学", "生物"])
+        self.assertEqual(profile["rank"], 7000)
         self.assertTrue(profile["rankEstimated"])
+        self.assertEqual(profile["provincePreferences"], ["浙江", "上海"])
+
+    def test_normalize_profile_rejects_more_than_ten_majors(self):
+        with self.assertRaises(ValueError) as error:
+            normalize_profile(
+                {
+                    "score": "600",
+                    "rank": "25000",
+                    "subjects": ["物理", "化学", "生物"],
+                    "majorPreferences": [f"专业{i}" for i in range(11)],
+                },
+                [],
+            )
+
+        self.assertIn("最多选择10个专业", str(error.exception))
 
 
 if __name__ == "__main__":

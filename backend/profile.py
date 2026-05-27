@@ -3,11 +3,18 @@ from __future__ import annotations
 from typing import Any
 
 
-def _required_text(data: dict[str, Any], key: str, label: str, errors: list[str]) -> str:
-    value = str(data.get(key) or "").strip()
-    if not value:
-        errors.append(label)
-    return value
+ZHEJIANG_SUBJECTS = {"物理", "化学", "生物", "思想政治", "历史", "地理", "技术"}
+
+
+def _as_list(value: Any) -> list[str]:
+    if value is None:
+        return []
+    if isinstance(value, list):
+        return [str(item).strip() for item in value if str(item).strip()]
+    text = str(value).strip()
+    if not text:
+        return []
+    return [item.strip() for item in text.replace("，", ",").split(",") if item.strip()]
 
 
 def estimate_rank_from_score(score: int, rows: list[dict[str, Any]]) -> int | None:
@@ -22,12 +29,29 @@ def estimate_rank_from_score(score: int, rows: list[dict[str, Any]]) -> int | No
 
 def normalize_profile(data: dict[str, Any], rank_rows: list[dict[str, Any]]) -> dict[str, Any]:
     errors: list[str] = []
-    score_text = _required_text(data, "score", "高考分数", errors)
-    subject = _required_text(data, "subject", "选科", errors)
-    major_preference = _required_text(data, "majorPreference", "专业偏好", errors)
+    score_text = str(data.get("score") or "").strip()
+    if not score_text:
+        errors.append("高考分数")
+
+    subjects = _as_list(data.get("subjects"))
+    if not subjects and data.get("subject"):
+        subjects = _as_list(data.get("subject"))
+    if len(subjects) != 3:
+        errors.append("选科必须正好选择3门")
+    elif any(subject not in ZHEJIANG_SUBJECTS for subject in subjects):
+        errors.append("选科包含浙江7选3以外的科目")
+
+    major_categories = _as_list(data.get("majorCategories"))
+    major_preferences = _as_list(data.get("majorPreferences"))
+    if not major_preferences and data.get("majorPreference"):
+        major_preferences = _as_list(data.get("majorPreference"))
+    if not major_categories and not major_preferences:
+        errors.append("专业偏好")
+    if len(major_preferences) > 10:
+        errors.append("最多选择10个专业")
 
     if errors:
-        raise ValueError("请补充：" + "、".join(errors))
+        raise ValueError("请补充或修正：" + "、".join(errors))
 
     try:
         score = int(score_text)
@@ -52,10 +76,14 @@ def normalize_profile(data: dict[str, Any], rank_rows: list[dict[str, Any]]) -> 
         "score": score,
         "rank": rank,
         "rankEstimated": rank_estimated,
-        "subject": subject,
+        "subjects": subjects,
+        "subject": ",".join(subjects),
+        "directionType": str(data.get("directionType") or "综合类").strip(),
         "gender": str(data.get("gender") or "未填写").strip(),
-        "cityPreference": str(data.get("cityPreference") or "").strip(),
-        "majorPreference": major_preference,
+        "provincePreferences": _as_list(data.get("provincePreferences")),
+        "majorCategories": major_categories,
+        "majorPreferences": major_preferences,
+        "majorPreference": "、".join(major_preferences or major_categories),
         "allowPrivate": data.get("allowPrivate", True),
         "allowCooperation": data.get("allowCooperation", True),
         "budget": str(data.get("budget") or "").strip(),

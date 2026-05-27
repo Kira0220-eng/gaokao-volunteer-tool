@@ -9,9 +9,9 @@
   <body>
     <header class="topbar">
       <div>
-        <p class="eyebrow">浙江普通类 · 本地参考版</p>
+        <p class="eyebrow">浙江普通类 · 7选3 · 本地参考版</p>
         <h1>AI高考志愿辅助填报工具</h1>
-        <p class="subtitle">输入分数、位次、选科和偏好，生成冲刺、稳妥、保底参考志愿表。</p>
+        <p class="subtitle">按浙江7选3、专业选考要求和位次，生成冲刺、稳妥、保底参考志愿表。</p>
       </div>
       <div class="status-pill" id="healthStatus">正在检查数据</div>
     </header>
@@ -22,53 +22,83 @@
           <span>1</span>
           <div>
             <h2>考生信息</h2>
-            <p>位次越准确，推荐越有参考价值。</p>
+            <p>浙江普通类按“院校+专业”填报，选科必须先匹配专业要求。</p>
           </div>
         </div>
 
         <form id="profileForm" class="profile-form">
+          <div class="field-grid">
+            <label>
+              高考分数
+              <input id="score" name="score" type="number" min="0" max="750" placeholder="例如 655" required />
+            </label>
+            <label>
+              全省位次
+              <input id="rank" name="rank" type="number" min="1" placeholder="不填则估算" />
+            </label>
+          </div>
+
+          <section class="choice-block">
+            <div class="choice-header">
+              <strong>选考科目</strong>
+              <span id="subjectCount">已选 0/3</span>
+            </div>
+            <div class="chip-grid" id="subjectChips"></div>
+          </section>
+
           <label>
-            高考分数
-            <input id="score" name="score" type="number" min="0" max="750" placeholder="例如 600" required />
-          </label>
-          <label>
-            全省位次
-            <input id="rank" name="rank" type="number" min="1" placeholder="例如 25000，不填则估算" />
-          </label>
-          <label>
-            选科
-            <select id="subject" name="subject" required>
-              <option value="">请选择</option>
-              <option value="物理">物理</option>
-              <option value="历史">历史</option>
-              <option value="不限">不限</option>
+            方向分类
+            <select id="directionType" name="directionType">
+              <option value="理工类">理工类</option>
+              <option value="文史类">文史类</option>
+              <option value="综合类">综合类</option>
             </select>
           </label>
-          <label>
-            性别
-            <select id="gender" name="gender">
-              <option value="未填写">不填</option>
-              <option value="男">男</option>
-              <option value="女">女</option>
-            </select>
-          </label>
-          <label>
-            城市偏好
-            <input id="cityPreference" name="cityPreference" placeholder="例如 杭州 / 宁波 / 不限" />
-          </label>
-          <label>
-            专业偏好
-            <input id="majorPreference" name="majorPreference" placeholder="例如 计算机 / 医学 / 师范" required />
-          </label>
-          <label>
-            家庭预算
-            <select id="budget" name="budget">
-              <option value="">不限制</option>
-              <option value="低">优先低学费</option>
-              <option value="中">可接受中等学费</option>
-              <option value="高">可接受高学费</option>
-            </select>
-          </label>
+
+          <section class="choice-block">
+            <div class="choice-header">
+              <strong>院校省份筛选</strong>
+              <span>可不选，默认不限</span>
+            </div>
+            <div class="chip-grid" id="provinceChips"></div>
+          </section>
+
+          <section class="choice-block">
+            <div class="choice-header">
+              <strong>专业大类</strong>
+              <span>先选方向，再选具体专业</span>
+            </div>
+            <div class="chip-grid" id="categoryChips"></div>
+          </section>
+
+          <section class="choice-block">
+            <div class="choice-header">
+              <strong>具体专业</strong>
+              <span id="majorCount">已选 0/10</span>
+            </div>
+            <div class="chip-grid major-grid" id="majorChips"></div>
+          </section>
+
+          <div class="field-grid">
+            <label>
+              性别
+              <select id="gender" name="gender">
+                <option value="未填写">不填</option>
+                <option value="男">男</option>
+                <option value="女">女</option>
+              </select>
+            </label>
+            <label>
+              家庭预算
+              <select id="budget" name="budget">
+                <option value="">不限制</option>
+                <option value="低">优先低学费</option>
+                <option value="中">可接受中等学费</option>
+                <option value="高">可接受高学费</option>
+              </select>
+            </label>
+          </div>
+
           <label>
             风险偏好
             <select id="riskPreference" name="riskPreference">
@@ -91,7 +121,7 @@
 
           <button class="primary" type="submit">生成参考志愿表</button>
           <button class="secondary" type="button" id="syncButton">下载官方数据源</button>
-          <p class="form-note" id="formMessage">第一版聚焦浙江普通类，结果仅供参考。</p>
+          <p class="form-note" id="formMessage">请先选择3门选科，最多选择10个具体专业。</p>
         </form>
       </section>
 
@@ -110,11 +140,23 @@
         </div>
 
         <div id="rankNotice" class="notice hidden"></div>
+        <div id="filterSummary" class="summary hidden"></div>
         <div id="results" class="results-empty">请先填写左侧信息并生成方案。</div>
 
         <section class="ai-box">
           <h2>AI个性化建议</h2>
           <div id="aiAdvice" class="advice-empty">生成方案后显示。</div>
+        </section>
+
+        <section class="ai-box">
+          <h2>导入志愿名单并导出表格</h2>
+          <p class="subtitle">把已有志愿名单CSV上传，系统会按当前分数、位次和选科补上梯度、选科是否满足和风险建议。</p>
+          <div class="import-box">
+            <a class="download-link" href="/api/wishlist/template">下载志愿名单模板</a>
+            <input id="wishlistFile" type="file" accept=".csv" />
+            <button class="secondary" type="button" id="annotateWishlistButton">导出填好的志愿表</button>
+            <span id="wishlistStatus"></span>
+          </div>
         </section>
       </section>
     </main>

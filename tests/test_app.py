@@ -23,32 +23,41 @@ class AppTests(unittest.TestCase):
 
         self.assertEqual(response.status_code, 200)
         self.assertEqual(response.json["status"], "ok")
-        self.assertGreaterEqual(response.json["programCount"], 8)
+        self.assertGreaterEqual(response.json["programCount"], 40)
 
-    def test_recommend_returns_tiers_and_fallback_ai(self):
+    def test_recommend_returns_tiers_and_fallback_ai_for_7_choose_3(self):
         response = self.client.post(
             "/api/recommend",
             json={
-                "score": 600,
-                "rank": 25000,
-                "subject": "物理",
-                "majorPreference": "计算机",
-                "cityPreference": "",
-                "allowPrivate": False,
-                "allowCooperation": False,
+                "score": 655,
+                "rank": "",
+                "subjects": ["物理", "化学", "生物"],
+                "directionType": "理工类",
+                "provincePreferences": [],
+                "majorCategories": ["计算机类", "工科类"],
+                "majorPreferences": ["计算机科学与技术", "软件工程"],
+                "allowPrivate": True,
+                "allowCooperation": True,
             },
         )
 
         self.assertEqual(response.status_code, 200)
         self.assertIn("recommendations", response.json)
-        self.assertIn("advice", response.json)
+        self.assertIn("filterSummary", response.json["recommendations"])
         self.assertIn("AI建议暂不可用", response.json["advice"]["title"])
 
-    def test_recommend_validates_required_fields(self):
-        response = self.client.post("/api/recommend", json={"score": ""})
+    def test_recommend_validates_three_subjects(self):
+        response = self.client.post(
+            "/api/recommend",
+            json={
+                "score": "600",
+                "subjects": ["物理", "化学"],
+                "majorPreferences": ["软件工程"],
+            },
+        )
 
         self.assertEqual(response.status_code, 400)
-        self.assertIn("请补充", response.json["error"])
+        self.assertIn("选科必须正好选择3门", response.json["error"])
 
 
 if __name__ == "__main__":

@@ -29,6 +29,8 @@ def build_fallback_advice(profile: dict[str, Any], recommendations: dict[str, An
         "保底": len(recommendations.get("safe", [])),
     }
     rank_note = "位次为估算值，建议拿到正式一分一段位次后重新生成。" if profile.get("rankEstimated") else "位次来自用户填写。"
+    majors = "、".join(profile.get("majorPreferences") or profile.get("majorCategories") or [profile.get("majorPreference") or "不限"])
+    provinces = "、".join(profile.get("provincePreferences") or ["不限"])
     return {
         "title": "AI建议暂不可用，已生成规则版参考建议",
         "sections": [
@@ -41,8 +43,8 @@ def build_fallback_advice(profile: dict[str, Any], recommendations: dict[str, An
                 "content": f"本次匹配到冲刺 {counts['冲刺']} 条、稳妥 {counts['稳妥']} 条、保底 {counts['保底']} 条。建议以稳妥和保底为主体，冲刺志愿控制数量。",
             },
             {
-                "heading": "专业与城市",
-                "content": f"已优先匹配“{profile.get('majorPreference') or '不限'}”方向，并参考城市偏好“{profile.get('cityPreference') or '不限'}”。如果结果较少，可适当放宽城市或专业关键词。",
+                "heading": "专业与省份",
+                "content": f"已优先匹配“{majors}”方向，并参考院校省份“{provinces}”。如果结果较少，可适当放宽省份或专业筛选。",
             },
             {
                 "heading": "风险提醒",
