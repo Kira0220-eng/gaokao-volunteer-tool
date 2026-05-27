@@ -1,0 +1,129 @@
+<!doctype html>
+<html lang="zh-CN">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>浙江高考志愿辅助工具</title>
+    <link rel="stylesheet" href="/styles.css" />
+  </head>
+  <body>
+    <header class="topbar">
+      <div>
+        <p class="eyebrow">浙江普通类 · 本地参考版</p>
+        <h1>AI高考志愿辅助填报工具</h1>
+        <p class="subtitle">输入分数、位次、选科和偏好，生成冲刺、稳妥、保底参考志愿表。</p>
+      </div>
+      <div class="status-pill" id="healthStatus">正在检查数据</div>
+    </header>
+
+    <main class="layout">
+      <section class="panel form-panel">
+        <div class="panel-title">
+          <span>1</span>
+          <div>
+            <h2>考生信息</h2>
+            <p>位次越准确，推荐越有参考价值。</p>
+          </div>
+        </div>
+
+        <form id="profileForm" class="profile-form">
+          <label>
+            高考分数
+            <input name="score" type="number" min="0" max="750" placeholder="例如 600" required />
+          </label>
+          <label>
+            全省位次
+            <input name="rank" type="number" min="1" placeholder="例如 25000，不填则估算" />
+          </label>
+          <label>
+            选科
+            <select name="subject" required>
+              <option value="">请选择</option>
+              <option value="物理">物理</option>
+              <option value="历史">历史</option>
+              <option value="不限">不限</option>
+            </select>
+          </label>
+          <label>
+            性别
+            <select name="gender">
+              <option value="未填写">不填</option>
+              <option value="男">男</option>
+              <option value="女">女</option>
+            </select>
+          </label>
+          <label>
+            城市偏好
+            <input name="cityPreference" placeholder="例如 杭州 / 宁波 / 不限" />
+          </label>
+          <label>
+            专业偏好
+            <input name="majorPreference" placeholder="例如 计算机 / 医学 / 师范" required />
+          </label>
+          <label>
+            家庭预算
+            <select name="budget">
+              <option value="">不限制</option>
+              <option value="低">优先低学费</option>
+              <option value="中">可接受中等学费</option>
+              <option value="高">可接受高学费</option>
+            </select>
+          </label>
+          <label>
+            风险偏好
+            <select name="riskPreference">
+              <option value="稳妥">稳妥</option>
+              <option value="均衡">均衡</option>
+              <option value="冲刺">冲刺</option>
+            </select>
+          </label>
+
+          <div class="toggles">
+            <label class="check">
+              <input name="allowPrivate" type="checkbox" checked />
+              接受民办院校
+            </label>
+            <label class="check">
+              <input name="allowCooperation" type="checkbox" checked />
+              接受中外合作
+            </label>
+          </div>
+
+          <button class="primary" type="submit">生成参考志愿表</button>
+          <button class="secondary" type="button" id="syncButton">下载官方数据源</button>
+          <p class="form-note" id="formMessage">第一版聚焦浙江普通类，结果仅供参考。</p>
+        </form>
+      </section>
+
+      <section class="panel result-panel">
+        <div class="panel-title">
+          <span>2</span>
+          <div>
+            <h2>志愿方案</h2>
+            <p id="dataNotice">提交后会显示冲刺、稳妥、保底三组。</p>
+          </div>
+        </div>
+
+        <div class="actions">
+          <button class="secondary" type="button" id="copyButton" disabled>复制完整方案</button>
+          <span id="copyStatus"></span>
+        </div>
+
+        <div id="rankNotice" class="notice hidden"></div>
+        <div id="results" class="results-empty">请先填写左侧信息并生成方案。</div>
+
+        <section class="ai-box">
+          <h2>AI个性化建议</h2>
+          <div id="aiAdvice" class="advice-empty">生成方案后显示。</div>
+        </section>
+      </section>
+    </main>
+
+    <footer>
+      <strong>免责声明：</strong>
+      <span id="disclaimer">本工具仅基于历年数据与AI算法提供参考建议，不替代官方考试院填报系统，最终填报请以浙江省教育考试院及高校官方信息为准。</span>
+    </footer>
+
+    <script src="/app.js"></script>
+  </body>
+</html>
