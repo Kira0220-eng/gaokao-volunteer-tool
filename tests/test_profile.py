@@ -13,14 +13,13 @@ class ProfileTests(unittest.TestCase):
 
         self.assertEqual(estimate_rank_from_score(605, rows), 26000)
 
-    def test_normalize_profile_requires_score_three_subjects_and_major(self):
+    def test_normalize_profile_requires_score_and_three_subjects(self):
         with self.assertRaises(ValueError) as error:
             normalize_profile({"score": "", "subjects": ["物理"], "majorPreferences": []}, [])
 
         message = str(error.exception)
         self.assertIn("高考分数", message)
         self.assertIn("选科必须正好选择3门", message)
-        self.assertIn("专业偏好", message)
 
     def test_normalize_profile_accepts_zhejiang_7_choose_3(self):
         profile = normalize_profile(
@@ -41,19 +40,36 @@ class ProfileTests(unittest.TestCase):
         self.assertTrue(profile["rankEstimated"])
         self.assertEqual(profile["provincePreferences"], ["浙江", "上海"])
 
-    def test_normalize_profile_rejects_more_than_ten_majors(self):
-        with self.assertRaises(ValueError) as error:
-            normalize_profile(
-                {
-                    "score": "600",
-                    "rank": "25000",
-                    "subjects": ["物理", "化学", "生物"],
-                    "majorPreferences": [f"专业{i}" for i in range(11)],
-                },
-                [],
-            )
+    def test_normalize_profile_allows_unrestricted_major_filters(self):
+        profile = normalize_profile(
+            {
+                "score": "600",
+                "rank": "25000",
+                "subjects": ["物理", "化学", "生物"],
+                "majorCategories": [],
+                "majorPreferences": [],
+            },
+            [],
+        )
 
-        self.assertIn("最多选择10个专业", str(error.exception))
+        self.assertEqual(profile["majorCategories"], [])
+        self.assertEqual(profile["majorPreferences"], [])
+        self.assertEqual(profile["majorPreference"], "")
+
+    def test_normalize_profile_accepts_more_than_ten_specific_majors(self):
+        majors = [f"专业{i}" for i in range(12)]
+
+        profile = normalize_profile(
+            {
+                "score": "600",
+                "rank": "25000",
+                "subjects": ["物理", "化学", "生物"],
+                "majorPreferences": majors,
+            },
+            [],
+        )
+
+        self.assertEqual(profile["majorPreferences"], majors)
 
 
 if __name__ == "__main__":

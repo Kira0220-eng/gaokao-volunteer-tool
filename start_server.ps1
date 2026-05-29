@@ -15,18 +15,45 @@ Set-Location -Path $projectRoot
 
 $existing = Get-NetTCPConnection -LocalPort 5000 -ErrorAction SilentlyContinue
 if ($existing) {
-  Write-Host "服务已经在 http://127.0.0.1:5000 运行"
+  Write-Host "Server is already running: http://127.0.0.1:5000"
   exit 0
 }
 
-Start-Process -FilePath $python `
-  -ArgumentList "-m", "backend.app" `
-  -WorkingDirectory $projectRoot `
-  -RedirectStandardOutput $stdout `
-  -RedirectStandardError $stderr `
-  -WindowStyle Hidden
+try {
+  Start-Process -FilePath $python `
+    -ArgumentList "-m", "backend.app" `
+    -WorkingDirectory $projectRoot `
+    -RedirectStandardOutput $stdout `
+    -RedirectStandardError $stderr `
+    -WindowStyle Hidden
+} catch {
+  Write-Warning "Start-Process failed, using cmd.exe fallback."
+  $cmd = $env:ComSpec
+  if (-not $cmd) {
+    $cmd = "cmd.exe"
+  }
 
-Start-Sleep -Seconds 2
-$health = Invoke-WebRequest -Uri "http://127.0.0.1:5000/api/health" -UseBasicParsing
-Write-Host "服务已启动：http://127.0.0.1:5000"
+  $psi = New-Object System.Diagnostics.ProcessStartInfo
+  $psi.FileName = $cmd
+  $psi.Arguments = '/c start "gaokao-server" /min "' + $python + '" -m backend.app'
+  $psi.WorkingDirectory = $projectRoot
+  $psi.UseShellExecute = $false
+  $psi.CreateNoWindow = $true
+  [System.Diagnostics.Process]::Start($psi) | Out-Null
+}
+
+$health = $null
+foreach ($attempt in 1..10) {
+  Start-Sleep -Seconds 1
+  try {
+    $health = Invoke-WebRequest -Uri "http://127.0.0.1:5000/api/health" -UseBasicParsing
+    break
+  } catch {
+    if ($attempt -eq 10) {
+      throw
+    }
+  }
+}
+
+Write-Host "Server started: http://127.0.0.1:5000"
 Write-Host $health.Content

@@ -14,7 +14,7 @@ from backend.recommender import recommend_choices
 from backend.wishlist import annotated_to_csv, annotate_wishlist, parse_wishlist_csv
 
 
-DISCLAIMER = "本工具仅基于历年数据与AI算法提供参考建议，不替代官方考试院填报系统，最终填报请以浙江省教育考试院及高校官方信息为准。"
+DISCLAIMER = "本工具只做浙江普通类志愿参考和官方来源核验辅助，不承诺录取，不替代浙江省正式填报系统。每条结果都必须回到官方来源复核后再用于填报。"
 
 
 def create_app(db_path: str | Path = "data/admissions.db") -> Flask:
@@ -23,8 +23,8 @@ def create_app(db_path: str | Path = "data/admissions.db") -> Flask:
     CORS(app)
     store = DataStore(db_path)
     store.initialize()
-    if store.program_count() == 0:
-        store.seed_demo_data()
+    if store.official_program_count() == 0:
+        store.seed_official_reference_data()
 
     @app.get("/")
     def index():
@@ -36,9 +36,18 @@ def create_app(db_path: str | Path = "data/admissions.db") -> Flask:
             {
                 "status": "ok",
                 "programCount": store.program_count(),
+                "officialProgramCount": store.official_program_count(),
                 "disclaimer": DISCLAIMER,
             }
         )
+
+    @app.get("/api/options")
+    def options():
+        return jsonify(store.list_options(request.args.get("q") or None))
+
+    @app.get("/api/sources")
+    def sources():
+        return jsonify({"sources": store.list_sources(), "disclaimer": DISCLAIMER})
 
     @app.post("/api/recommend")
     def recommend():
@@ -55,25 +64,56 @@ def create_app(db_path: str | Path = "data/admissions.db") -> Flask:
                 "profile": profile,
                 "recommendations": recommendations,
                 "advice": advice,
-                "dataNotice": "当前包含示例数据；官方数据下载后仍需人工核验字段格式和来源。",
+                "dataNotice": "当前结果来自已登记的官方公开来源或待核验公开来源；正式填报前必须点击每条结果的官方来源复核。",
                 "disclaimer": DISCLAIMER,
             }
         )
 
     @app.post("/api/data/sync")
     def sync_data():
+        before = store.official_program_count()
         results = download_official_sources()
+        store.upsert_sources_from_results(results)
+        store.seed_official_reference_data()
+        after = store.official_program_count()
         return jsonify(
             {
                 "status": "ok",
                 "results": results,
-                "notice": "已尽量下载官方页面和附件；不同年份格式可能不同，正式使用前需要核验解析结果。",
+                "sources": store.list_sources(),
+                "importedCount": max(after - before, 0),
+                "totalOfficialPrograms": after,
+                "notice": "已下载/刷新官方来源，并同步更新可用参考数据；不同文件格式仍需人工核验字段。",
             }
+        )
+
+    @app.post("/api/data/import")
+    def import_data():
+        before = store.official_program_count()
+        store.seed_official_reference_data()
+        after = store.official_program_count()
+        return jsonify(
+            {
+                "status": "ok",
+                "importedCount": max(after - before, 0),
+                "totalOfficialPrograms": after,
+                "sources": store.list_sources(),
+                "notice": "已导入官方公开来源参考数据；所有字段仍标记为需人工核验，AI 不参与编造。",
+            }
+        )
+
+    @app.get("/api/recommend/export")
+    def export_recommend_template():
+        csv_text = "序号,院校,专业类,选科要求,年份,最低分,最低位次,来源链接,风险提示\n"
+        return Response(
+            "\ufeff" + csv_text,
+            mimetype="text/csv; charset=utf-8",
+            headers={"Content-Disposition": "attachment; filename=recommendation-export-template.csv"},
         )
 
     @app.get("/api/wishlist/template")
     def wishlist_template():
-        csv_text = "院校,专业,省份\n浙江大学,工科试验班,浙江\n杭州电子科技大学,软件工程,浙江\n"
+        csv_text = "院校,专业,省份\n浙江大学,工科试验班,浙江\n杭州电子科技大学,计算机科学与技术,浙江\n"
         return Response(
             "\ufeff" + csv_text,
             mimetype="text/csv; charset=utf-8",
@@ -83,7 +123,7 @@ def create_app(db_path: str | Path = "data/admissions.db") -> Flask:
     @app.post("/api/wishlist/annotate")
     def wishlist_annotate():
         if "file" not in request.files:
-            return jsonify({"error": "请上传CSV志愿名单文件。", "disclaimer": DISCLAIMER}), 400
+            return jsonify({"error": "请上传 CSV 志愿名单文件。", "disclaimer": DISCLAIMER}), 400
         payload = request.form.to_dict(flat=True)
         for key in ["subjects", "provincePreferences", "majorCategories", "majorPreferences"]:
             if key in payload:

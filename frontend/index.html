@@ -9,9 +9,9 @@
   <body>
     <header class="topbar">
       <div>
-        <p class="eyebrow">浙江普通类 · 7选3 · 本地参考版</p>
-        <h1>AI高考志愿辅助填报工具</h1>
-        <p class="subtitle">按浙江7选3、专业选考要求和位次，生成冲刺、稳妥、保底参考志愿表。</p>
+        <p class="eyebrow">浙江普通类 · 院校+专业 · 官方来源核验版</p>
+        <h1>高考志愿严肃辅助工具</h1>
+        <p class="subtitle">按选科、专业、地域和位次生成最多 80 个参考志愿单位；每条结果都必须回到官方来源复核。</p>
       </div>
       <div class="status-pill" id="healthStatus">正在检查数据</div>
     </header>
@@ -21,12 +21,12 @@
         <div class="panel-title">
           <span>1</span>
           <div>
-            <h2>考生信息</h2>
-            <p>浙江普通类按“院校+专业”填报，选科必须先匹配专业要求。</p>
+            <h2>考生条件</h2>
+            <p>浙江普通类平行志愿以“1 所高校 + 1 个专业（类）”为 1 个志愿单位。</p>
           </div>
         </div>
 
-        <form id="profileForm" class="profile-form">
+        <form id="profileForm" class="profile-form" novalidate>
           <div class="field-grid">
             <label>
               高考分数
@@ -34,7 +34,7 @@
             </label>
             <label>
               全省位次
-              <input id="rank" name="rank" type="number" min="1" placeholder="不填则估算" />
+              <input id="rank" name="rank" type="number" min="1" placeholder="建议填写官方位次" />
             </label>
           </div>
 
@@ -43,70 +43,53 @@
               <strong>选考科目</strong>
               <span id="subjectCount">已选 0/3</span>
             </div>
-            <div class="chip-grid" id="subjectChips"></div>
+            <div class="chip-grid compact" id="subjectChips"></div>
           </section>
-
-          <label>
-            方向分类
-            <select id="directionType" name="directionType">
-              <option value="理工类">理工类</option>
-              <option value="文史类">文史类</option>
-              <option value="综合类">综合类</option>
-            </select>
-          </label>
 
           <section class="choice-block">
             <div class="choice-header">
-              <strong>院校省份筛选</strong>
-              <span>可不选，默认不限</span>
+              <strong>院校省份</strong>
+              <span>不选表示全国不限</span>
             </div>
-            <div class="chip-grid" id="provinceChips"></div>
+            <input class="search-input" id="provinceSearch" type="search" placeholder="搜索省份，例如 浙江、北京、广东" />
+            <div class="chip-grid scroll-grid" id="provinceChips"></div>
           </section>
 
           <section class="choice-block">
             <div class="choice-header">
               <strong>专业大类</strong>
-              <span>先选方向，再选具体专业</span>
+              <span>来自专业目录和招生数据</span>
             </div>
-            <div class="chip-grid" id="categoryChips"></div>
+            <div class="chip-grid compact" id="categoryChips"></div>
           </section>
 
           <section class="choice-block">
             <div class="choice-header">
               <strong>具体专业</strong>
-              <span id="majorCount">已选 0/10</span>
+              <span id="majorCount">已选 0 个，不选表示不限</span>
             </div>
-            <div class="chip-grid major-grid" id="majorChips"></div>
+            <input class="search-input" id="majorSearch" type="search" placeholder="搜索专业，例如 英语、计算机、翻译、人工智能" />
+            <div class="chip-grid scroll-grid major-grid" id="majorChips"></div>
           </section>
 
           <div class="field-grid">
             <label>
-              性别
-              <select id="gender" name="gender">
-                <option value="未填写">不填</option>
-                <option value="男">男</option>
-                <option value="女">女</option>
+              方向分类
+              <select id="directionType" name="directionType">
+                <option value="综合类">综合类</option>
+                <option value="理工类">理工类</option>
+                <option value="文史类">文史类</option>
               </select>
             </label>
             <label>
-              家庭预算
-              <select id="budget" name="budget">
-                <option value="">不限制</option>
-                <option value="低">优先低学费</option>
-                <option value="中">可接受中等学费</option>
-                <option value="高">可接受高学费</option>
+              风险偏好
+              <select id="riskPreference" name="riskPreference">
+                <option value="均衡">均衡</option>
+                <option value="稳妥">稳妥</option>
+                <option value="冲刺">冲刺</option>
               </select>
             </label>
           </div>
-
-          <label>
-            风险偏好
-            <select id="riskPreference" name="riskPreference">
-              <option value="稳妥">稳妥</option>
-              <option value="均衡">均衡</option>
-              <option value="冲刺">冲刺</option>
-            </select>
-          </label>
 
           <div class="toggles">
             <label class="check">
@@ -119,10 +102,24 @@
             </label>
           </div>
 
-          <button class="primary" type="submit">生成参考志愿表</button>
-          <button class="secondary" type="button" id="syncButton">下载官方数据源</button>
-          <p class="form-note" id="formMessage">请先选择3门选科，最多选择10个具体专业。</p>
+          <button class="primary" type="submit">生成最多 80 个参考志愿</button>
+          <p class="form-note" id="formMessage">请先选择 3 门选科；专业大类和具体专业不选表示不限。</p>
         </form>
+
+        <section class="source-center">
+          <div class="panel-title compact-title">
+            <span>源</span>
+            <div>
+              <h2>数据源中心</h2>
+              <p>只登记浙江省教育考试院、各高校官网等公开官方来源。</p>
+            </div>
+          </div>
+          <div class="source-actions">
+            <button class="secondary wide-action" type="button" id="syncButton">下载/刷新官方来源并同步参考数据</button>
+          </div>
+          <p class="form-note" id="sourceStatus">正在读取来源列表。</p>
+          <div id="sourceList" class="source-list"></div>
+        </section>
       </section>
 
       <section class="panel result-panel">
@@ -130,12 +127,13 @@
           <span>2</span>
           <div>
             <h2>志愿方案</h2>
-            <p id="dataNotice">提交后会显示冲刺、稳妥、保底三组。</p>
+            <p id="dataNotice">提交后显示冲刺、稳妥、保底三组，并给出来源和核验路径。</p>
           </div>
         </div>
 
         <div class="actions">
           <button class="secondary" type="button" id="copyButton" disabled>复制完整方案</button>
+          <a class="download-link" href="/api/recommend/export">下载志愿表模板</a>
           <span id="copyStatus"></span>
         </div>
 
@@ -144,15 +142,15 @@
         <div id="results" class="results-empty">请先填写左侧信息并生成方案。</div>
 
         <section class="ai-box">
-          <h2>AI个性化建议</h2>
+          <h2>解释与核验提醒</h2>
           <div id="aiAdvice" class="advice-empty">生成方案后显示。</div>
         </section>
 
         <section class="ai-box">
-          <h2>导入志愿名单并导出表格</h2>
-          <p class="subtitle">把已有志愿名单CSV上传，系统会按当前分数、位次和选科补上梯度、选科是否满足和风险建议。</p>
+          <h2>导入已有志愿名单</h2>
+          <p class="subtitle">上传 CSV 后，系统会补充梯度、选科是否满足和风险提示。</p>
           <div class="import-box">
-            <a class="download-link" href="/api/wishlist/template">下载志愿名单模板</a>
+            <a class="download-link" href="/api/wishlist/template">下载 CSV 模板</a>
             <input id="wishlistFile" type="file" accept=".csv" />
             <button class="secondary" type="button" id="annotateWishlistButton">导出填好的志愿表</button>
             <span id="wishlistStatus"></span>
@@ -162,8 +160,8 @@
     </main>
 
     <footer>
-      <strong>免责声明：</strong>
-      <span id="disclaimer">本工具仅基于历年数据与AI算法提供参考建议，不替代官方考试院填报系统，最终填报请以浙江省教育考试院及高校官方信息为准。</span>
+      <strong>重要提醒：</strong>
+      <span id="disclaimer">本工具只做参考和核验辅助，不承诺录取，不替代浙江省正式填报系统。</span>
     </footer>
 
     <script src="/app.js"></script>

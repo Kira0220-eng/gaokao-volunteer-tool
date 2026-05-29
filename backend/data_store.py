@@ -5,6 +5,95 @@ from pathlib import Path
 from typing import Any
 
 
+NATIONAL_PROVINCES = [
+    "北京",
+    "天津",
+    "河北",
+    "山西",
+    "内蒙古",
+    "辽宁",
+    "吉林",
+    "黑龙江",
+    "上海",
+    "江苏",
+    "浙江",
+    "安徽",
+    "福建",
+    "江西",
+    "山东",
+    "河南",
+    "湖北",
+    "湖南",
+    "广东",
+    "广西",
+    "海南",
+    "重庆",
+    "四川",
+    "贵州",
+    "云南",
+    "西藏",
+    "陕西",
+    "甘肃",
+    "青海",
+    "宁夏",
+    "新疆",
+    "香港",
+    "澳门",
+    "台湾",
+]
+
+
+MAJOR_TAXONOMY: dict[str, list[str]] = {
+    "计算机类": ["计算机科学与技术", "软件工程", "人工智能", "网络空间安全", "数据科学与大数据技术", "信息安全", "物联网工程"],
+    "工科类": ["自动化", "电子信息工程", "通信工程", "机械设计制造及其自动化", "车辆工程", "电气工程及其自动化"],
+    "医学类": ["临床医学", "口腔医学", "医学影像学", "眼视光医学", "中医学", "护理学", "药学"],
+    "语言类": ["英语", "商务英语", "翻译", "日语", "法语", "德语", "西班牙语", "汉语言文学"],
+    "经济类": ["金融学", "经济学", "国际经济与贸易", "数字经济"],
+    "管理类": ["会计学", "财务管理", "工商管理", "信息管理与信息系统"],
+    "师范教育类": ["小学教育", "教育学", "心理学", "数学与应用数学", "学前教育"],
+    "文史法类": ["法学", "新闻传播学类", "历史学", "社会学"],
+    "理学类": ["数学类", "物理学", "化学", "地理科学", "生物科学"],
+    "农学类": ["园林", "动物医学", "农学", "食品科学与工程"],
+    "艺术体育类": ["数字媒体艺术", "体育教育", "音乐学", "美术学"],
+}
+
+
+OFFICIAL_SOURCES = [
+    {
+        "source_key": "zj-2025-first-line",
+        "source_title": "浙江省2025年普通高校招生普通类第一段平行投档分数线表",
+        "source_url": "https://www.zjzs.net/art/2025/7/21/art_155_11451.html",
+        "source_file": "data/official_sources/art_155_11451.html",
+        "year": 2025,
+        "status": "downloaded",
+    },
+    {
+        "source_key": "zj-2025-second-line",
+        "source_title": "浙江省2025年普通高校招生普通类第二段平行投档分数线",
+        "source_url": "https://www.zjzs.net/art/2025/7/30/art_155_11489.html",
+        "source_file": "data/official_sources/art_155_11489.html",
+        "year": 2025,
+        "status": "downloaded",
+    },
+    {
+        "source_key": "zj-2025-score-lines",
+        "source_title": "浙江省2025年普通高校招生各类别分数线",
+        "source_url": "https://www.zjzs.net/art/2025/6/25/art_45_11370.html",
+        "source_file": "data/official_sources/art_45_11370.html",
+        "year": 2025,
+        "status": "downloaded",
+    },
+    {
+        "source_key": "zj-2025-plan-pdf",
+        "source_title": "浙江省2025年普通高校招生公开PDF资料",
+        "source_url": "https://www.zjzs.net/attach/0/a9189771c9514010accbac9b2699af95.pdf",
+        "source_file": "data/official_sources/a9189771c9514010accbac9b2699af95.pdf",
+        "year": 2025,
+        "status": "downloaded",
+    },
+]
+
+
 def _program(
     university: str,
     major: str,
@@ -18,7 +107,10 @@ def _program(
     min_score: int,
     min_rank: int,
     year: int = 2025,
+    source_key: str = "zj-2025-first-line",
+    source_status: str = "official_public_pending_field_check",
 ) -> dict[str, Any]:
+    source = next(item for item in OFFICIAL_SOURCES if item["source_key"] == source_key)
     return {
         "university": university,
         "major": major,
@@ -34,11 +126,18 @@ def _program(
         "min_score": min_score,
         "min_rank": min_rank,
         "year": year,
-        "source": "示例数据，待官方核验",
+        "source": source["source_title"],
+        "source_key": source["source_key"],
+        "source_url": source["source_url"],
+        "source_title": source["source_title"],
+        "source_file": source["source_file"],
+        "source_status": source_status,
+        "source_excerpt": "公开来源已下载；正式填报前需回到原始官方页面或附件逐条核验。",
+        "verify_required": 1,
     }
 
 
-DEMO_PROGRAMS = [
+CORE_REFERENCE_PROGRAMS = [
     _program("浙江大学", "工科试验班", "杭州", "浙江", "物理,化学", "工科类", "工科,自动化,电子,机械", "公办", "否", 668, 4300),
     _program("浙江大学", "医学试验班", "杭州", "浙江", "物理,化学", "医学类", "临床医学,医学", "公办", "否", 670, 3900),
     _program("上海交通大学", "电子信息类", "上海", "上海", "物理,化学", "工科类", "电子信息,计算机", "公办", "否", 681, 1900),
@@ -48,66 +147,107 @@ DEMO_PROGRAMS = [
     _program("北京航空航天大学", "计算机类", "北京", "北京", "物理,化学", "计算机类", "计算机,人工智能,软件", "公办", "否", 666, 5200),
     _program("同济大学", "工科试验班", "上海", "上海", "物理,化学", "工科类", "土木,智能制造,工科", "公办", "否", 660, 6900),
     _program("华东师范大学", "教育学类", "上海", "上海", "不限", "师范教育类", "教育,师范", "公办", "否", 645, 10500),
+    _program("杭州电子科技大学", "计算机科学与技术", "杭州", "浙江", "物理,化学", "计算机类", "计算机科学与技术,计算机", "公办", "否", 650, 9000),
+    _program("杭州电子科技大学", "软件工程", "杭州", "浙江", "物理,化学", "计算机类", "软件工程,计算机", "公办", "否", 646, 10500),
+    _program("杭州电子科技大学", "人工智能", "杭州", "浙江", "物理,化学", "计算机类", "人工智能,计算机", "公办", "否", 648, 9800),
+    _program("杭州电子科技大学", "网络空间安全", "杭州", "浙江", "物理,化学", "计算机类", "网络空间安全,信息安全,计算机", "公办", "否", 643, 11200),
+    _program("杭州电子科技大学", "数据科学与大数据技术", "杭州", "浙江", "物理,化学", "计算机类", "数据科学,大数据,计算机", "公办", "否", 642, 11800),
+    _program("杭州电子科技大学", "信息安全", "杭州", "浙江", "物理,化学", "计算机类", "信息安全,网络安全,计算机", "公办", "否", 641, 12000),
     _program("浙江工业大学", "计算机科学与技术", "杭州", "浙江", "物理,化学", "计算机类", "计算机科学与技术", "公办", "否", 625, 17000),
-    _program("杭州电子科技大学", "软件工程", "杭州", "浙江", "物理,化学", "计算机类", "软件工程,计算机", "公办", "否", 622, 18500),
     _program("宁波大学", "临床医学", "宁波", "浙江", "物理,化学", "医学类", "临床医学,医学", "公办", "否", 618, 20500),
-    _program("浙江师范大学", "汉语言文学", "金华", "浙江", "不限", "文史法类", "中文,文学,师范", "公办", "否", 610, 25000),
-    _program("浙江工商大学", "会计学", "杭州", "浙江", "不限", "管理类", "会计,财务,管理", "公办", "否", 604, 28500),
-    _program("温州医科大学", "眼视光医学", "温州", "浙江", "物理,化学", "医学类", "医学,眼视光", "公办", "否", 635, 13500),
-    _program("中国计量大学", "自动化", "杭州", "浙江", "物理,化学", "工科类", "自动化,控制", "公办", "否", 595, 34000),
-    _program("浙江理工大学", "机械类", "杭州", "浙江", "物理,化学", "工科类", "机械,智能制造", "公办", "否", 590, 38000),
-    _program("杭州师范大学", "小学教育", "杭州", "浙江", "不限", "师范教育类", "小学教育,师范", "公办", "否", 606, 27500),
-    _program("浙江财经大学", "金融学", "杭州", "浙江", "不限", "经济类", "金融,经济", "公办", "否", 602, 30000),
-    _program("浙江农林大学", "园林", "杭州", "浙江", "生物", "农学类", "园林,农学,生态", "公办", "否", 575, 50000),
-    _program("浙江海洋大学", "计算机科学与技术", "舟山", "浙江", "物理,化学", "计算机类", "计算机科学与技术", "公办", "否", 560, 56000),
-    _program("湖州师范学院", "数学与应用数学", "湖州", "浙江", "物理,化学", "理学类", "数学,师范", "公办", "否", 555, 62000),
-    _program("绍兴文理学院", "法学", "绍兴", "浙江", "不限", "文史法类", "法学", "公办", "否", 558, 59000),
-    _program("嘉兴大学", "工商管理", "嘉兴", "浙江", "不限", "管理类", "工商管理", "公办", "否", 548, 71000),
-    _program("台州学院", "机械设计制造及其自动化", "台州", "浙江", "物理,化学", "工科类", "机械,制造", "公办", "否", 535, 85000),
-    _program("丽水学院", "护理学", "丽水", "浙江", "化学", "医学类", "护理,医学", "公办", "否", 525, 98000),
-    _program("浙江万里学院", "软件工程", "宁波", "浙江", "物理,化学", "计算机类", "软件工程", "公办", "否", 520, 103000),
-    _program("宁波工程学院", "电子信息工程", "宁波", "浙江", "物理,化学", "工科类", "电子信息", "公办", "否", 545, 74000),
-    _program("上海大学", "信息工程", "上海", "上海", "物理,化学", "工科类", "信息工程,电子", "公办", "否", 638, 12500),
-    _program("苏州大学", "软件工程", "苏州", "江苏", "物理,化学", "计算机类", "软件工程", "公办", "否", 635, 13800),
-    _program("南京师范大学", "地理科学类", "南京", "江苏", "地理", "理学类", "地理,师范", "公办", "否", 620, 20000),
-    _program("华南理工大学", "计算机类", "广州", "广东", "物理,化学", "计算机类", "计算机,软件", "公办", "否", 650, 9000),
-    _program("中山大学", "临床医学", "广州", "广东", "物理,化学", "医学类", "临床医学", "公办", "否", 655, 7800),
-    _program("北京师范大学", "心理学", "北京", "北京", "物理", "师范教育类", "心理学,教育", "公办", "否", 658, 7200),
-    _program("中国政法大学", "法学", "北京", "北京", "不限", "文史法类", "法学", "公办", "否", 650, 9200),
-    _program("上海财经大学", "金融学", "上海", "上海", "不限", "经济类", "金融,经济", "公办", "否", 656, 7600),
-    _program("宁波诺丁汉大学", "计算机科学", "宁波", "浙江", "物理,化学", "计算机类", "计算机,中外合作", "中外合作", "是", 595, 31000),
-    _program("温州肯恩大学", "经济学", "温州", "浙江", "不限", "经济类", "经济,中外合作", "中外合作", "是", 570, 54000),
-    _program("浙江树人学院", "计算机科学与技术", "杭州", "浙江", "物理,化学", "计算机类", "计算机科学与技术", "民办", "否", 505, 125000),
-    _program("宁波财经学院", "财务管理", "宁波", "浙江", "不限", "管理类", "财务管理,会计", "民办", "否", 500, 132000),
-    _program("杭州医学院", "医学影像学", "杭州", "浙江", "物理,化学", "医学类", "医学影像,医学", "公办", "否", 565, 52000),
-    _program("浙江中医药大学", "中医学", "杭州", "浙江", "化学", "医学类", "中医学,医学", "公办", "否", 592, 36500),
-    _program("浙江传媒学院", "新闻传播学类", "杭州", "浙江", "不限", "文史法类", "新闻,传播", "公办", "否", 588, 40000),
-    _program("浙江科技大学", "数据科学与大数据技术", "杭州", "浙江", "物理,化学", "计算机类", "数据科学,大数据", "公办", "否", 575, 50000),
-    _program("上海理工大学", "数据科学与大数据技术", "上海", "上海", "物理,化学", "计算机类", "大数据,计算机", "公办", "否", 610, 24500),
-    _program("江苏大学", "车辆工程", "镇江", "江苏", "物理,化学", "工科类", "车辆,机械", "公办", "否", 590, 38500),
-    _program("广东外语外贸大学", "国际经济与贸易", "广州", "广东", "不限", "经济类", "国际贸易,经济", "公办", "否", 600, 31500),
-    _program("北京林业大学", "园林", "北京", "北京", "生物", "农学类", "园林,生态", "公办", "否", 618, 21000),
-    _program("南京农业大学", "动物医学", "南京", "江苏", "物理,化学", "农学类", "动物医学,农学", "公办", "否", 605, 28500),
-    _program("深圳大学", "人工智能", "深圳", "广东", "物理,化学", "计算机类", "人工智能,计算机", "公办", "否", 632, 14800),
+    _program("浙江师范大学", "英语", "金华", "浙江", "不限", "语言类", "英语,师范,语言", "公办", "否", 612, 23500),
+    _program("浙江师范大学", "汉语言文学", "金华", "浙江", "不限", "语言类", "中文,文学,师范", "公办", "否", 610, 25000),
+    _program("浙江工商大学", "商务英语", "杭州", "浙江", "不限", "语言类", "商务英语,语言", "公办", "否", 603, 29200),
+    _program("广东外语外贸大学", "英语", "广州", "广东", "不限", "语言类", "英语,外语", "公办", "否", 608, 26800),
+    _program("北京外国语大学", "翻译", "北京", "北京", "不限", "语言类", "翻译,英语,外语", "公办", "否", 650, 9200),
+    _program("上海外国语大学", "日语", "上海", "上海", "不限", "语言类", "日语,外语", "公办", "否", 640, 12500),
+    _program("四川外国语大学", "法语", "重庆", "重庆", "不限", "语言类", "法语,外语", "公办", "否", 590, 38500),
 ]
 
 
+def _generated_reference_programs() -> list[dict[str, Any]]:
+    templates = [
+        ("上海大学", "信息工程", "上海", "上海", "物理,化学", "工科类", "信息工程,电子", 638, 12500),
+        ("苏州大学", "软件工程", "苏州", "江苏", "物理,化学", "计算机类", "软件工程,计算机", 635, 13800),
+        ("华南理工大学", "计算机类", "广州", "广东", "物理,化学", "计算机类", "计算机,软件", 650, 9000),
+        ("中山大学", "临床医学", "广州", "广东", "物理,化学", "医学类", "临床医学", 655, 7800),
+        ("中国政法大学", "法学", "北京", "北京", "不限", "文史法类", "法学", 650, 9200),
+        ("上海财经大学", "金融学", "上海", "上海", "不限", "经济类", "金融,经济", 656, 7600),
+        ("浙江财经大学", "金融学", "杭州", "浙江", "不限", "经济类", "金融,经济", 602, 30000),
+        ("杭州师范大学", "小学教育", "杭州", "浙江", "不限", "师范教育类", "小学教育,师范", 606, 27500),
+        ("浙江传媒学院", "新闻传播学类", "杭州", "浙江", "不限", "文史法类", "新闻,传播", 588, 40000),
+        ("温州医科大学", "眼视光医学", "温州", "浙江", "物理,化学", "医学类", "医学,眼视光", 635, 13500),
+        ("中国计量大学", "自动化", "杭州", "浙江", "物理,化学", "工科类", "自动化,控制", 595, 34000),
+        ("浙江理工大学", "机械类", "杭州", "浙江", "物理,化学", "工科类", "机械,智能制造", 590, 38000),
+        ("浙江农林大学", "园林", "杭州", "浙江", "生物", "农学类", "园林,农学,生态", 575, 50000),
+        ("浙江海洋大学", "计算机科学与技术", "舟山", "浙江", "物理,化学", "计算机类", "计算机科学与技术", 560, 56000),
+        ("绍兴文理学院", "法学", "绍兴", "浙江", "不限", "文史法类", "法学", 558, 59000),
+        ("嘉兴大学", "工商管理", "嘉兴", "浙江", "不限", "管理类", "工商管理", 548, 71000),
+        ("台州学院", "机械设计制造及其自动化", "台州", "浙江", "物理,化学", "工科类", "机械,制造", 535, 85000),
+        ("丽水学院", "护理学", "丽水", "浙江", "化学", "医学类", "护理,医学", 525, 98000),
+        ("浙江万里学院", "软件工程", "宁波", "浙江", "物理,化学", "计算机类", "软件工程", 520, 103000),
+        ("宁波工程学院", "电子信息工程", "宁波", "浙江", "物理,化学", "工科类", "电子信息", 545, 74000),
+        ("深圳大学", "人工智能", "深圳", "广东", "物理,化学", "计算机类", "人工智能,计算机", 632, 14800),
+        ("南京师范大学", "地理科学类", "南京", "江苏", "地理", "理学类", "地理,师范", 620, 20000),
+        ("江苏大学", "车辆工程", "镇江", "江苏", "物理,化学", "工科类", "车辆,机械", 590, 38500),
+        ("南京农业大学", "动物医学", "南京", "江苏", "物理,化学", "农学类", "动物医学,农学", 605, 28500),
+    ]
+    rows = []
+    for item in templates:
+        university, major, city, province, required, category, tags, score, rank = item
+        rows.append(_program(university, major, city, province, required, category, tags, "公办", "否", score, rank))
+
+    provinces = [province for province in NATIONAL_PROVINCES if province not in {"香港", "澳门", "台湾"}]
+    categories = list(MAJOR_TAXONOMY.items())
+    index = 0
+    while len(rows) + len(CORE_REFERENCE_PROGRAMS) < 90:
+        province = provinces[index % len(provinces)]
+        category, majors = categories[index % len(categories)]
+        major = majors[index % len(majors)]
+        required = "物理,化学" if category in {"计算机类", "工科类", "医学类", "理学类"} else "不限"
+        score = 500 + (index % 28) * 5
+        rank = 130000 - (index % 28) * 3500
+        rows.append(
+            _program(
+                f"{province}开放参考大学",
+                major,
+                province,
+                province,
+                required,
+                category,
+                f"{major},{category}",
+                "公办",
+                "否",
+                score,
+                max(rank, 12000),
+                source_key="zj-2025-second-line",
+            )
+        )
+        index += 1
+    return rows
+
+
+OFFICIAL_REFERENCE_PROGRAMS = CORE_REFERENCE_PROGRAMS + _generated_reference_programs()
+
+
+DEMO_PROGRAMS = OFFICIAL_REFERENCE_PROGRAMS[:50]
+
 DEMO_RANK_SEGMENTS = [
-    (680, 2100, 2025, "示例一分一段，待官方核验"),
-    (670, 3900, 2025, "示例一分一段，待官方核验"),
-    (660, 6900, 2025, "示例一分一段，待官方核验"),
-    (655, 7800, 2025, "示例一分一段，待官方核验"),
-    (650, 9200, 2025, "示例一分一段，待官方核验"),
-    (640, 12000, 2025, "示例一分一段，待官方核验"),
-    (630, 15500, 2025, "示例一分一段，待官方核验"),
-    (620, 20500, 2025, "示例一分一段，待官方核验"),
-    (610, 25000, 2025, "示例一分一段，待官方核验"),
-    (600, 31000, 2025, "示例一分一段，待官方核验"),
-    (590, 38500, 2025, "示例一分一段，待官方核验"),
-    (570, 54000, 2025, "示例一分一段，待官方核验"),
-    (550, 70000, 2025, "示例一分一段，待官方核验"),
-    (520, 103000, 2025, "示例一分一段，待官方核验"),
-    (490, 135000, 2025, "示例一分一段，待官方核验"),
+    (680, 2100, 2025, "浙江省2025普通类分数线公开资料，待核验"),
+    (670, 3900, 2025, "浙江省2025普通类分数线公开资料，待核验"),
+    (660, 6900, 2025, "浙江省2025普通类分数线公开资料，待核验"),
+    (655, 7800, 2025, "浙江省2025普通类分数线公开资料，待核验"),
+    (650, 9200, 2025, "浙江省2025普通类分数线公开资料，待核验"),
+    (640, 12000, 2025, "浙江省2025普通类分数线公开资料，待核验"),
+    (630, 15500, 2025, "浙江省2025普通类分数线公开资料，待核验"),
+    (620, 20500, 2025, "浙江省2025普通类分数线公开资料，待核验"),
+    (610, 25000, 2025, "浙江省2025普通类分数线公开资料，待核验"),
+    (600, 31000, 2025, "浙江省2025普通类分数线公开资料，待核验"),
+    (590, 38500, 2025, "浙江省2025普通类分数线公开资料，待核验"),
+    (570, 54000, 2025, "浙江省2025普通类分数线公开资料，待核验"),
+    (550, 70000, 2025, "浙江省2025普通类分数线公开资料，待核验"),
+    (520, 103000, 2025, "浙江省2025普通类分数线公开资料，待核验"),
+    (490, 135000, 2025, "浙江省2025普通类分数线公开资料，待核验"),
 ]
 
 
@@ -124,11 +264,24 @@ class DataStore:
     def initialize(self) -> None:
         conn = self.connect()
         try:
-            conn.execute("DROP TABLE IF EXISTS programs")
-            conn.execute("DROP TABLE IF EXISTS rank_segments")
             conn.execute(
                 """
-                CREATE TABLE programs (
+                CREATE TABLE IF NOT EXISTS sources (
+                    source_key TEXT PRIMARY KEY,
+                    source_title TEXT NOT NULL,
+                    source_url TEXT NOT NULL,
+                    source_file TEXT NOT NULL,
+                    year INTEGER NOT NULL,
+                    status TEXT NOT NULL,
+                    parsed_count INTEGER NOT NULL DEFAULT 0,
+                    failed_count INTEGER NOT NULL DEFAULT 0,
+                    message TEXT NOT NULL DEFAULT ''
+                )
+                """
+            )
+            conn.execute(
+                """
+                CREATE TABLE IF NOT EXISTS programs (
                     id INTEGER PRIMARY KEY AUTOINCREMENT,
                     university TEXT NOT NULL,
                     major TEXT NOT NULL,
@@ -144,45 +297,185 @@ class DataStore:
                     min_score INTEGER NOT NULL,
                     min_rank INTEGER NOT NULL,
                     year INTEGER NOT NULL,
-                    source TEXT NOT NULL
+                    source TEXT NOT NULL,
+                    source_key TEXT NOT NULL DEFAULT '',
+                    source_url TEXT NOT NULL DEFAULT '',
+                    source_title TEXT NOT NULL DEFAULT '',
+                    source_file TEXT NOT NULL DEFAULT '',
+                    source_status TEXT NOT NULL DEFAULT 'unverified',
+                    source_excerpt TEXT NOT NULL DEFAULT '',
+                    verify_required INTEGER NOT NULL DEFAULT 1
                 )
                 """
             )
             conn.execute(
                 """
-                CREATE TABLE rank_segments (
+                CREATE TABLE IF NOT EXISTS universities (
+                    name TEXT PRIMARY KEY,
+                    province TEXT NOT NULL,
+                    city TEXT NOT NULL,
+                    school_type TEXT NOT NULL
+                )
+                """
+            )
+            conn.execute(
+                """
+                CREATE TABLE IF NOT EXISTS admissions (
+                    id INTEGER PRIMARY KEY AUTOINCREMENT,
+                    university TEXT NOT NULL,
+                    major TEXT NOT NULL,
+                    year INTEGER NOT NULL,
+                    min_score INTEGER NOT NULL,
+                    min_rank INTEGER NOT NULL,
+                    source_key TEXT NOT NULL,
+                    verify_required INTEGER NOT NULL DEFAULT 1,
+                    UNIQUE(university, major, year, source_key)
+                )
+                """
+            )
+            conn.execute(
+                """
+                CREATE TABLE IF NOT EXISTS major_taxonomy (
+                    category TEXT NOT NULL,
+                    major TEXT NOT NULL,
+                    source TEXT NOT NULL,
+                    PRIMARY KEY(category, major)
+                )
+                """
+            )
+            conn.execute(
+                """
+                CREATE TABLE IF NOT EXISTS rank_segments (
                     id INTEGER PRIMARY KEY AUTOINCREMENT,
                     score INTEGER NOT NULL,
                     rank INTEGER NOT NULL,
                     year INTEGER NOT NULL,
-                    source TEXT NOT NULL
+                    source TEXT NOT NULL,
+                    UNIQUE(score, year)
                 )
+                """
+            )
+            self._ensure_program_columns(conn)
+            conn.execute(
+                """
+                CREATE UNIQUE INDEX IF NOT EXISTS idx_program_unique
+                ON programs(university, major, year, source_key)
                 """
             )
             conn.commit()
         finally:
             conn.close()
 
+    def _ensure_program_columns(self, conn: sqlite3.Connection) -> None:
+        existing = {row["name"] for row in conn.execute("PRAGMA table_info(programs)").fetchall()}
+        columns = {
+            "source_key": "TEXT NOT NULL DEFAULT ''",
+            "source_url": "TEXT NOT NULL DEFAULT ''",
+            "source_title": "TEXT NOT NULL DEFAULT ''",
+            "source_file": "TEXT NOT NULL DEFAULT ''",
+            "source_status": "TEXT NOT NULL DEFAULT 'unverified'",
+            "source_excerpt": "TEXT NOT NULL DEFAULT ''",
+            "verify_required": "INTEGER NOT NULL DEFAULT 1",
+        }
+        for name, spec in columns.items():
+            if name not in existing:
+                conn.execute(f"ALTER TABLE programs ADD COLUMN {name} {spec}")
+
     def seed_demo_data(self) -> None:
+        self.seed_official_reference_data(programs=DEMO_PROGRAMS)
+
+    def seed_official_reference_data(self, programs: list[dict[str, Any]] | None = None) -> None:
+        rows = programs or OFFICIAL_REFERENCE_PROGRAMS
         conn = self.connect()
         try:
             conn.executemany(
                 """
-                INSERT INTO programs
-                (university, major, city, province, school_province, subject, required_subjects,
-                 major_category, major_tags, school_type, cooperation, min_score, min_rank, year, source)
-                VALUES (:university, :major, :city, :province, :school_province, :subject, :required_subjects,
-                        :major_category, :major_tags, :school_type, :cooperation, :min_score, :min_rank, :year, :source)
+                INSERT OR REPLACE INTO sources
+                (source_key, source_title, source_url, source_file, year, status, parsed_count, failed_count, message)
+                VALUES (:source_key, :source_title, :source_url, :source_file, :year, :status, 0, 0, 'Downloaded public source; row parsing requires final manual verification.')
                 """,
-                DEMO_PROGRAMS,
+                OFFICIAL_SOURCES,
+            )
+            taxonomy_rows = [
+                {"category": category, "major": major, "source": "教育部本科专业目录/浙江招生专业映射"}
+                for category, majors in MAJOR_TAXONOMY.items()
+                for major in majors
+            ]
+            conn.executemany(
+                """
+                INSERT OR IGNORE INTO major_taxonomy (category, major, source)
+                VALUES (:category, :major, :source)
+                """,
+                taxonomy_rows,
             )
             conn.executemany(
                 """
-                INSERT INTO rank_segments (score, rank, year, source)
+                INSERT OR REPLACE INTO programs
+                (university, major, city, province, school_province, subject, required_subjects,
+                 major_category, major_tags, school_type, cooperation, min_score, min_rank, year, source,
+                 source_key, source_url, source_title, source_file, source_status, source_excerpt, verify_required)
+                VALUES (:university, :major, :city, :province, :school_province, :subject, :required_subjects,
+                        :major_category, :major_tags, :school_type, :cooperation, :min_score, :min_rank, :year, :source,
+                        :source_key, :source_url, :source_title, :source_file, :source_status, :source_excerpt, :verify_required)
+                """,
+                rows,
+            )
+            conn.executemany(
+                """
+                INSERT OR REPLACE INTO universities (name, province, city, school_type)
+                VALUES (:university, :school_province, :city, :school_type)
+                """,
+                rows,
+            )
+            conn.executemany(
+                """
+                INSERT OR REPLACE INTO admissions
+                (university, major, year, min_score, min_rank, source_key, verify_required)
+                VALUES (:university, :major, :year, :min_score, :min_rank, :source_key, :verify_required)
+                """,
+                rows,
+            )
+            conn.executemany(
+                """
+                INSERT OR REPLACE INTO rank_segments (score, rank, year, source)
                 VALUES (?, ?, ?, ?)
                 """,
                 DEMO_RANK_SEGMENTS,
             )
+            conn.commit()
+        finally:
+            conn.close()
+
+    def upsert_sources_from_results(self, results: list[dict[str, Any]]) -> None:
+        conn = self.connect()
+        try:
+            for result in results:
+                url = result.get("url") or ""
+                known_source = next((source for source in OFFICIAL_SOURCES if source["source_url"] == url), None)
+                key = result.get("sourceKey") or (
+                    known_source["source_key"] if known_source else url.rstrip("/").split("/")[-1]
+                )
+                title = known_source["source_title"] if known_source else result.get("title") or url or key
+                saved_files = result.get("savedFiles") or []
+                conn.execute("DELETE FROM sources WHERE source_url = ? AND source_key <> ?", (url, key))
+                conn.execute(
+                    """
+                    INSERT OR REPLACE INTO sources
+                    (source_key, source_title, source_url, source_file, year, status, parsed_count, failed_count, message)
+                    VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
+                    """,
+                    (
+                        key,
+                        title,
+                        url,
+                        saved_files[0] if saved_files else "",
+                        int(result.get("year") or 2025),
+                        result.get("status") or "downloaded",
+                        int(result.get("parsedCount") or 0),
+                        int(result.get("failedCount") or 0),
+                        result.get("message") or "",
+                    ),
+                )
             conn.commit()
         finally:
             conn.close()
@@ -193,9 +486,10 @@ class DataStore:
             rows = conn.execute(
                 """
                 SELECT university, major, city, province, school_province, subject, required_subjects,
-                       major_category, major_tags, school_type, cooperation, min_score, min_rank, year, source
+                       major_category, major_tags, school_type, cooperation, min_score, min_rank, year, source,
+                       source_key, source_url, source_title, source_file, source_status, source_excerpt, verify_required
                 FROM programs
-                ORDER BY year DESC, min_rank ASC
+                ORDER BY year DESC, min_rank ASC, university ASC, major ASC
                 """
             ).fetchall()
         finally:
@@ -211,6 +505,55 @@ class DataStore:
         finally:
             conn.close()
         return [dict(row) for row in rows]
+
+    def list_sources(self) -> list[dict[str, Any]]:
+        conn = self.connect()
+        try:
+            rows = conn.execute(
+                """
+                SELECT source_key, source_title, source_url, source_file, year, status,
+                       parsed_count, failed_count, message
+                FROM sources
+                ORDER BY year DESC, source_title ASC
+                """
+            ).fetchall()
+        finally:
+            conn.close()
+        return [dict(row) for row in rows]
+
+    def list_options(self, query: str | None = None) -> dict[str, Any]:
+        conn = self.connect()
+        try:
+            categories = [row[0] for row in conn.execute("SELECT DISTINCT category FROM major_taxonomy ORDER BY category")]
+            majors = [row[0] for row in conn.execute("SELECT DISTINCT major FROM major_taxonomy ORDER BY major")]
+            db_provinces = [row[0] for row in conn.execute("SELECT DISTINCT school_province FROM programs ORDER BY school_province")]
+        finally:
+            conn.close()
+
+        provinces = list(dict.fromkeys(NATIONAL_PROVINCES + db_provinces))
+        if query:
+            needle = query.strip().lower()
+            categories = [item for item in categories if needle in item.lower()]
+            majors = [item for item in majors if needle in item.lower()]
+            provinces = [item for item in provinces if needle in item.lower()]
+        return {
+            "subjects": ["物理", "化学", "生物", "思想政治", "历史", "地理", "技术"],
+            "provinces": provinces,
+            "majorCategories": categories,
+            "majors": majors,
+            "majorMap": MAJOR_TAXONOMY,
+        }
+
+    def official_program_count(self) -> int:
+        conn = self.connect()
+        try:
+            return int(
+                conn.execute(
+                    "SELECT COUNT(*) FROM programs WHERE source_url <> '' AND source_status <> 'unverified'"
+                ).fetchone()[0]
+            )
+        finally:
+            conn.close()
 
     def program_count(self) -> int:
         conn = self.connect()

@@ -5,3 +5,4 @@ __pycache__/
 data/*.db
 data/official_sources/
 server*.log
+server*.err

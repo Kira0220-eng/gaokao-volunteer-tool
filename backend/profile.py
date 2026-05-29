@@ -14,7 +14,7 @@ def _as_list(value: Any) -> list[str]:
     text = str(value).strip()
     if not text:
         return []
-    return [item.strip() for item in text.replace("，", ",").split(",") if item.strip()]
+    return [item.strip() for item in text.replace("；", ",").replace("、", ",").split(",") if item.strip()]
 
 
 def estimate_rank_from_score(score: int, rows: list[dict[str, Any]]) -> int | None:
@@ -45,10 +45,6 @@ def normalize_profile(data: dict[str, Any], rank_rows: list[dict[str, Any]]) -> 
     major_preferences = _as_list(data.get("majorPreferences"))
     if not major_preferences and data.get("majorPreference"):
         major_preferences = _as_list(data.get("majorPreference"))
-    if not major_categories and not major_preferences:
-        errors.append("专业偏好")
-    if len(major_preferences) > 10:
-        errors.append("最多选择10个专业")
 
     if errors:
         raise ValueError("请补充或修正：" + "、".join(errors))
