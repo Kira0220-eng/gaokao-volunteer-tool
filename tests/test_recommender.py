@@ -34,8 +34,8 @@ class RecommenderTests(unittest.TestCase):
         result = recommend_choices(
             DEMO_PROGRAMS,
             {
-                "score": 600,
-                "rank": 25000,
+                "score": 650,
+                "rank": 9000,
                 "subjects": ["物理", "化学", "生物"],
                 "provincePreferences": ["浙江"],
                 "majorCategories": ["计算机类"],
@@ -46,7 +46,7 @@ class RecommenderTests(unittest.TestCase):
         )
 
         all_items = result["aspire"] + result["stable"] + result["safe"]
-        self.assertTrue(all_items)
+        self.assertLessEqual(len(all_items), result["targetUnits"])
         self.assertTrue(all(item["school_type"] != "民办" for item in all_items))
         self.assertTrue(all(item["cooperation"] != "是" for item in all_items))
         strict_items = [item for item in all_items if item["matchLevel"] == "严格匹配"]
@@ -131,12 +131,11 @@ class RecommenderTests(unittest.TestCase):
         all_items = self._all_items(result)
         unique_units = {(item["university"], item["major"], item["year"]) for item in all_items}
         self.assertEqual(result["targetUnits"], 80)
-        self.assertEqual(result["totalUnits"], 80)
-        self.assertEqual(len(all_items), 80)
-        self.assertEqual(len(unique_units), 80)
-        self.assertEqual([item["fillRank"] for item in all_items], list(range(1, 81)))
+        self.assertLessEqual(result["totalUnits"], 80)
+        self.assertEqual(len(all_items), result["totalUnits"])
+        self.assertEqual(len(unique_units), result["totalUnits"])
+        self.assertEqual([item["fillRank"] for item in all_items], list(range(1, result["totalUnits"] + 1)))
         self.assertTrue(result["aspire"])
-        self.assertTrue(result["stable"])
         self.assertTrue(result["safe"])
         self.assertTrue(all(item["matchLevel"] for item in all_items))
         self.assertTrue(all("expansionReason" in item for item in all_items))
@@ -150,8 +149,8 @@ class RecommenderTests(unittest.TestCase):
                 "score": 600,
                 "rank": 25000,
                 "subjects": ["历史", "地理", "思想政治"],
-                "majorCategories": ["计算机类"],
-                "majorPreferences": ["计算机科学与技术"],
+                "majorCategories": [],
+                "majorPreferences": [],
                 "allowPrivate": False,
                 "allowCooperation": False,
             },
@@ -181,7 +180,7 @@ class RecommenderTests(unittest.TestCase):
         self.assertEqual(result["targetUnits"], 80)
         self.assertEqual(result["totalUnits"], len(all_items))
         self.assertLess(result["totalUnits"], 80)
-        self.assertIn("不足80", result["message"])
+        self.assertIn("不足部分不会用无关专业硬凑", result["message"])
 
 
 if __name__ == "__main__":

@@ -102,6 +102,37 @@
             </label>
           </div>
 
+          <section class="choice-block strategy-block">
+            <div class="choice-header">
+              <strong>策略设置</strong>
+              <span id="strategyTotalStatus">正式 80 / 候选 160</span>
+            </div>
+            <div class="strategy-mode" role="group" aria-label="策略模式">
+              <label class="segmented-option">
+                <input id="strategyModeRecommended" name="strategyMode" type="radio" value="recommended" checked />
+                推荐策略
+              </label>
+              <label class="segmented-option">
+                <input id="strategyModeCustom" name="strategyMode" type="radio" value="custom" />
+                自定义
+              </label>
+            </div>
+            <div class="strategy-table-wrap">
+              <table class="strategy-table">
+                <thead>
+                  <tr>
+                    <th>档位</th>
+                    <th>分数段</th>
+                    <th>正式数</th>
+                    <th>候选数</th>
+                  </tr>
+                </thead>
+                <tbody id="strategyBandsBody"></tbody>
+              </table>
+            </div>
+            <button class="secondary compact-action" type="button" id="resetStrategyButton">恢复推荐策略</button>
+          </section>
+
           <button class="primary" type="submit">生成最多 80 个参考志愿</button>
           <p class="form-note" id="formMessage">请先选择 3 门选科；专业大类和具体专业不选表示不限。</p>
         </form>
@@ -133,6 +164,7 @@
 
         <div class="actions">
           <button class="secondary" type="button" id="copyButton" disabled>复制完整方案</button>
+          <button class="secondary" type="button" id="downloadWishlistButton" disabled>导出右侧志愿表</button>
           <a class="download-link" href="/api/recommend/export">下载志愿表模板</a>
           <span id="copyStatus"></span>
         </div>
@@ -140,6 +172,41 @@
         <div id="rankNotice" class="notice hidden"></div>
         <div id="filterSummary" class="summary hidden"></div>
         <div id="results" class="results-empty">请先填写左侧信息并生成方案。</div>
+
+        <section id="plannerWorkspace" class="planner-workspace hidden">
+          <div class="workspace-toolbar">
+            <div>
+              <strong>候选池</strong>
+              <span id="candidatePoolCount">0 个</span>
+            </div>
+            <div>
+              <strong>右侧志愿表</strong>
+              <span id="wishlistCount">0 / 80</span>
+            </div>
+            <div class="workspace-actions">
+              <button class="secondary compact-action" type="button" id="fillDefaultWishlistButton">填入推荐表</button>
+              <button class="secondary compact-action" type="button" id="clearWishlistButton">清空右侧</button>
+            </div>
+          </div>
+          <p class="form-note" id="wishlistActionStatus">生成后可从左侧候选池加入右侧志愿表，并在右侧调整顺序。</p>
+          <div class="planner-grid">
+            <section class="planner-column pool-column">
+              <div class="planner-column-title">
+                <h3>左侧候选池</h3>
+                <span>按冲稳保和分数段排列</span>
+              </div>
+              <div id="candidatePool" class="candidate-pool"></div>
+            </section>
+            <section class="planner-column wishlist-column">
+              <div class="planner-column-title">
+                <h3>右侧 80 志愿表</h3>
+                <span>导出时保留这里的顺序</span>
+              </div>
+              <div id="wishlistBoard" class="wishlist-board"></div>
+            </section>
+          </div>
+        </section>
+        <div id="fillSummary"></div>
 
         <section class="ai-box">
           <h2>解释与核验提醒</h2>

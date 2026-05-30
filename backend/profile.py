@@ -82,6 +82,7 @@ def normalize_profile(data: dict[str, Any], rank_rows: list[dict[str, Any]]) -> 
         "majorPreference": "、".join(major_preferences or major_categories),
         "allowPrivate": data.get("allowPrivate", True),
         "allowCooperation": data.get("allowCooperation", True),
+        "allowMajorExpansion": data.get("allowMajorExpansion", False),
         "budget": str(data.get("budget") or "").strip(),
         "riskPreference": str(data.get("riskPreference") or "稳妥").strip(),
     }

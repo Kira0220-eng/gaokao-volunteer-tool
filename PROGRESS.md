@@ -46,6 +46,7 @@
   - 前端筛选摘要已改为显示“已生成 X / 80 个参考志愿”，底部会显示本次补满说明。
 - 已创建启动脚本 `run.ps1`。
 - 已创建后台启动脚本 `start_server.ps1`。
+- 已创建更适合 Windows 双击和命令行使用的后台启动脚本 `start_server.cmd`。
 - 已创建 `README.md`。
 - 已安装安全依赖到项目虚拟环境 `.venv`。
 
@@ -71,14 +72,14 @@
 ## 2026-05-30 收工存档
 
 - 当前分支：`codex/serious-admission-refactor`。
-- 自动测试已跑通：`.\.venv\Scripts\python.exe -m unittest discover -s tests`，结果为 34 个测试通过。
+- 自动测试已跑通：`.\.venv\Scripts\python.exe -m unittest discover -s tests`，当时结果为 34 个测试通过；当前测试数量以最新记录为准。
 - 前端脚本语法检查已跑通：`node --check frontend\app.js`。
 - 页面基础检查已确认：
   - 页面没有单独暴露“导入参考数据”按钮。
   - “下载/刷新官方来源并同步参考数据”按钮存在。
   - 空表单点击生成时，会明确提示“高考分数未填写”和“选科未选满 3 门”。
   - 具体专业页面已能选到 12 个，显示“已选 12 个，不选表示不限”。
-- 注意：浏览器第一次验收时连到了昨天遗留的旧 Flask 进程，所以出现过只生成 7 条的旧结果；旧进程已停止，后续要用当前代码重新启动服务后再继续完整页面验收。
+- 注意：浏览器第一次验收时连到了 2026-05-29 遗留的旧 Flask 进程，所以出现过只生成 7 条的旧结果；旧进程已停止，后续要用当前代码重新启动服务后再继续完整页面验收。
 - `deliverables/` 仍是未跟踪目录，本次存档不主动纳入 Git，避免把内容包素材误提交。
 
 ## 还需要人工核验
@@ -97,7 +98,13 @@ cd "E:\AI项目\codex\高考填志愿工具"
 .\run.ps1
 ```
 
-如果希望服务在后台运行，使用：
+如果希望服务在后台运行，优先使用：
+
+```powershell
+.\start_server.cmd
+```
+
+也可以使用 PowerShell 脚本：
 
 ```powershell
 .\start_server.ps1
@@ -127,3 +134,124 @@ http://127.0.0.1:5000
 - AI 建议区不报错。
 - 复制按钮可以复制完整方案。
 - 可以下载志愿名单模板，上传CSV后导出填好的志愿表。
+
+## 2026-05-30 继续验收记录
+
+- 已重新运行自动测试：`.\.venv\Scripts\python.exe -m unittest discover -s tests`，当时结果为 34 个测试通过；当前测试数量以最新记录为准。
+- 已重新运行前端脚本语法检查：`node --check frontend\app.js`，结果通过。
+- 已通过本地服务接口验收：
+  - `/api/health` 返回 200，当前 `programCount=140`，`officialProgramCount=90`。
+  - `/api/recommend` 用 666 分、位次 6900、物理/化学/生物、浙江、计算机类、计算机科学与技术样例返回 80 个志愿。
+  - 本次三档数量为：冲刺 7 个、稳妥 35 个、保底 38 个。
+  - 推荐结果包含 `fillRank`、`sourceEvidence`、补满说明和 AI 建议。
+  - 缺少必填信息时推荐接口返回 400，错误提示正常。
+  - 首页 HTML 返回 200，`profileForm`、`syncButton`、`wishlistFile`、`copyButton` 等关键元素存在。
+  - 志愿名单模板下载接口返回 CSV，带 UTF-8 BOM 和 `wishlist-template.csv` 文件名。
+  - 推荐导出模板接口返回 CSV，带 UTF-8 BOM 和 `recommendation-export-template.csv` 文件名。
+  - 上传 CSV 志愿名单后，`/api/wishlist/annotate` 能导出 `filled-wishlist.csv`，包含院校内容和“建议”列。
+- 已做前端静态连线检查：
+  - `profileForm` 提交、复制按钮、刷新官方来源按钮、志愿名单导出按钮都有对应事件。
+  - `importButton` 是保留的可选按钮引用，页面当前故意不展示单独“导入参考数据”按钮，不影响运行。
+- 本轮没有改业务代码。
+- 当前环境限制：
+  - Codex 内置浏览器和 Chrome 插件通道打开 `127.0.0.1:5000` / `localhost:5000` 时都被客户端拦截，错误为 `ERR_BLOCKED_BY_CLIENT`。
+  - 因此本轮没有完成真实浏览器点击验收；已用接口验收和前端静态连线检查补足主要路径。
+  - 你可以在本机普通浏览器打开 `http://127.0.0.1:5000` 继续人工复看页面点击效果。
+- 启动备注：
+  - Codex 工具里的普通 shell 后台进程会在命令结束后被清理，所以本轮验收时改用会话内保活方式托管 Flask 服务。
+  - 在正常 Windows 窗口里，优先使用 `.\start_server.cmd` 启动后台服务；如果想看日志，再使用 `.\run.ps1` 前台运行。
+
+## 2026-05-30 策略候选池与右侧志愿表更新
+
+- 已实现“可自定义冲稳保策略 + 160 候选池 + 右侧 80 志愿表”的新版结构。
+- 后端 `/api/recommend` 现在返回：
+  - `strategy`
+  - `candidatePool`
+  - `defaultWishlist`
+  - 每条候选的 `tier`、`scoreBand`、`scoreGap`、`targetSlots`、`candidateSlots`、`sortReason`
+- 默认策略已按当前方案配置：
+  - 冲刺 20 个正式志愿 / 40 个候选。
+  - 稳妥 40 个正式志愿 / 80 个候选。
+  - 保底 20 个正式志愿 / 40 个候选。
+- 已调整业务规则：
+  - 不再为了凑满 80 个而塞入无关专业。
+  - 同一档位内，如果某个分数段不足，会先从同档相邻分数段借候选。
+  - 如果真实候选仍不足，会在返回结果和页面说明里提示，不编造结果。
+- 前端已新增：
+  - 左侧“策略设置”，支持推荐策略和自定义策略。
+  - 策略正式数实时统计；正式总数不等于 80 时会提示。
+  - 结果区左侧候选池。
+  - 结果区右侧 80 志愿表。
+  - 从候选池加入右侧表。
+  - 右侧表去重，重复时提示“这个志愿已经在右侧表单里了”。
+  - 右侧表上下移动、拖拽调整、移除、清空、恢复推荐表。
+  - 按右侧当前顺序导出 CSV。
+
+## 2026-05-30 本轮验证记录
+
+- 自动测试已通过：
+
+```powershell
+.\.venv\Scripts\python.exe -m unittest discover -s tests
+```
+
+- 当前结果：42 个测试通过。
+- 前端语法检查已通过：
+
+```powershell
+node --check frontend\app.js
+```
+
+- 已用临时本地 Flask 服务验证：
+  - 首页返回 200。
+  - 首页包含 `strategyModeCustom`、`candidatePool`、`wishlistBoard`、`downloadWishlistButton` 等关键元素。
+  - `/api/recommend` 返回 200。
+  - 返回结构包含 `strategy`、`candidatePool`、`defaultWishlist`。
+  - 666 分、位次 6900、物化生、浙江、计算机类、计算机科学与技术样例，在当前内置数据下返回 11 个真实候选；这是新规则下“不硬凑无关专业”的结果。
+  - 自定义策略正式总数不等于 80 时，接口返回 400 和清楚错误提示。
+- 当前 Codex 环境没有可用的 Playwright 包，无法做真实浏览器拖拽点击自动化；已用后端接口、前端静态结构测试和 JS 语法检查覆盖主要路径。
+- 启动注意：
+  - 如果直接运行 `.\start_server.ps1` 或 `.\run.ps1` 被 Windows 执行策略拦住，可优先改用 `.\start_server.cmd`。
+  - 如果必须运行 PowerShell 脚本，可用：
+
+```powershell
+powershell -ExecutionPolicy Bypass -File .\start_server.ps1
+```
+
+  - 服务正常启动后访问：`http://127.0.0.1:5000`
+
+## 2026-05-30 网页启动修复与收工存档
+
+- 用户反馈浏览器访问 `http://127.0.0.1:5000` 显示 `ERR_CONNECTION_REFUSED`。
+- 根因：
+  - 本轮最后一次页面验收使用的是临时 Flask 服务，验收结束后服务被停止。
+  - 当前 PowerShell 环境里存在 `Path/PATH` 重复环境变量问题，`Start-Process` 会报“字典中的关键字 Path/PATH 重复”，导致 `start_server.ps1` 的常规后台启动路径不稳定。
+  - `timeout` 在当前命令环境里会报“Input redirection is not supported”，不适合放在 `.cmd` 轮询里。
+- 已修复：
+  - 新增 `start_server.cmd`，优先作为 Windows 后台启动入口。
+  - `start_server.cmd` 使用 `netstat` 判断 5000 端口，使用 `ping` 做等待，避免 `timeout` 问题。
+  - `start_server.ps1` 的 fallback 启动命令已改成更稳的 `cmd /s /c start ...` 写法。
+  - 已用提权后的 Windows 启动命令把当前服务启动到 `127.0.0.1:5000`。
+- 已验证：
+  - `http://127.0.0.1:5000/` 返回 200。
+  - `netstat` 显示 `127.0.0.1:5000` 为 `LISTENING`。
+  - `/api/recommend` 返回新版字段：`strategy`、`candidatePool`、`defaultWishlist`。
+  - 已调用系统命令打开 `http://127.0.0.1:5000`。
+- 收工前最终复查：
+  - `http://127.0.0.1:5000/` 重新请求返回 200。
+  - `netstat` 显示 `127.0.0.1:5000` 正在监听，当前进程为 `python`。
+  - `/api/recommend` 用 666 分、位次 6900、物理/化学/生物、浙江、计算机类、计算机科学与技术样例重新请求成功，返回字段包含 `strategy`、`candidatePool`、`defaultWishlist`。
+  - 当前样例返回 11 个真实候选；页面提示“不用无关专业硬凑”，这是新版规则的预期结果。
+  - `.git/index.lock` 未发现残留锁，`deliverables/` 仍保持未跟踪，不纳入本次存档。
+- 下次继续入口：
+
+```powershell
+cd "E:\AI项目\codex\高考填志愿工具"
+.\start_server.cmd
+```
+
+然后打开：
+
+```text
+http://127.0.0.1:5000
+```

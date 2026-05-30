@@ -107,10 +107,41 @@ class SeriousRefactorTests(unittest.TestCase):
         for key in ["aspire", "stable", "safe"]:
             items.extend(recommendations[key])
         self.assertEqual(recommendations["targetUnits"], 80)
-        self.assertEqual(recommendations["totalUnits"], 80)
+        self.assertLessEqual(recommendations["totalUnits"], 80)
+        self.assertEqual(recommendations["totalUnits"], len(items))
         self.assertTrue(recommendations["fillSummary"])
         self.assertTrue(all("matchLevel" in item for item in items))
         self.assertTrue(all("fillRank" in item for item in items))
+
+    def test_invalid_custom_strategy_returns_clear_400(self):
+        response = self.client.post(
+            "/api/recommend",
+            json={
+                "score": 666,
+                "rank": "6900",
+                "subjects": ["\u7269\u7406", "\u5316\u5b66", "\u751f\u7269"],
+                "majorCategories": ["\u8ba1\u7b97\u673a\u7c7b"],
+                "majorPreferences": [],
+                "allowPrivate": True,
+                "allowCooperation": True,
+                "strategy": {
+                    "mode": "custom",
+                    "bands": [
+                        {
+                            "id": "stable_0_5",
+                            "tier": "stable",
+                            "minGap": -5,
+                            "maxGap": 0,
+                            "targetSlots": 1,
+                            "candidateSlots": 2,
+                        }
+                    ],
+                },
+            },
+        )
+
+        self.assertEqual(response.status_code, 400)
+        self.assertIn("\u76ee\u6807\u4e0d\u662f80", response.json["error"])
 
 
 if __name__ == "__main__":

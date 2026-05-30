@@ -35,7 +35,7 @@ try {
 
   $psi = New-Object System.Diagnostics.ProcessStartInfo
   $psi.FileName = $cmd
-  $psi.Arguments = '/c start "gaokao-server" /min "' + $python + '" -m backend.app'
+  $psi.Arguments = '/s /c "start ""gaokao-server"" /D ""' + $projectRoot + '"" /MIN ""' + $python + '"" -B -m backend.app"'
   $psi.WorkingDirectory = $projectRoot
   $psi.UseShellExecute = $false
   $psi.CreateNoWindow = $true

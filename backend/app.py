@@ -57,7 +57,10 @@ def create_app(db_path: str | Path = "data/admissions.db") -> Flask:
         except ValueError as exc:
             return jsonify({"error": str(exc), "disclaimer": DISCLAIMER}), 400
 
-        recommendations = recommend_choices(store.list_programs(), profile)
+        try:
+            recommendations = recommend_choices(store.list_programs(), profile, strategy_config=payload.get("strategy"))
+        except ValueError as exc:
+            return jsonify({"error": str(exc), "disclaimer": DISCLAIMER}), 400
         advice = generate_ai_advice(profile, recommendations)
         return jsonify(
             {

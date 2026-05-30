@@ -11,10 +11,30 @@ TIERS = {
 
 TIER_LIMITS = {
     "aspire": 20,
-    "stable": 35,
-    "safe": 25,
+    "stable": 40,
+    "safe": 20,
 }
 TARGET_UNITS = sum(TIER_LIMITS.values())
+
+TIER_LABELS = {
+    "aspire": "冲刺",
+    "stable": "稳妥",
+    "safe": "保底",
+}
+
+DEFAULT_STRATEGY_BANDS = [
+    {"id": "aspire_15_20", "tier": "aspire", "label": "高15~20分", "scoreBand": "+15~+20", "minGap": 15, "maxGap": 20, "targetSlots": 5, "candidateSlots": 10},
+    {"id": "aspire_10_15", "tier": "aspire", "label": "高10~15分", "scoreBand": "+10~+15", "minGap": 10, "maxGap": 15, "targetSlots": 5, "candidateSlots": 10},
+    {"id": "aspire_5_10", "tier": "aspire", "label": "高5~10分", "scoreBand": "+5~+10", "minGap": 5, "maxGap": 10, "targetSlots": 5, "candidateSlots": 10},
+    {"id": "aspire_0_5", "tier": "aspire", "label": "高0~5分", "scoreBand": "+0~+5", "minGap": 0, "maxGap": 5, "targetSlots": 5, "candidateSlots": 10},
+    {"id": "stable_0_5", "tier": "stable", "label": "低0~5分", "scoreBand": "-0~-5", "minGap": -5, "maxGap": 0, "targetSlots": 15, "candidateSlots": 30},
+    {"id": "stable_5_10", "tier": "stable", "label": "低5~10分", "scoreBand": "-5~-10", "minGap": -10, "maxGap": -5, "targetSlots": 15, "candidateSlots": 30},
+    {"id": "stable_10_15", "tier": "stable", "label": "低10~15分", "scoreBand": "-10~-15", "minGap": -15, "maxGap": -10, "targetSlots": 10, "candidateSlots": 20},
+    {"id": "safe_15_20", "tier": "safe", "label": "低15~20分", "scoreBand": "-15~-20", "minGap": -20, "maxGap": -15, "targetSlots": 5, "candidateSlots": 10},
+    {"id": "safe_20_25", "tier": "safe", "label": "低20~25分", "scoreBand": "-20~-25", "minGap": -25, "maxGap": -20, "targetSlots": 5, "candidateSlots": 10},
+    {"id": "safe_25_30", "tier": "safe", "label": "低25~30分", "scoreBand": "-25~-30", "minGap": -30, "maxGap": -25, "targetSlots": 5, "candidateSlots": 10},
+    {"id": "safe_30_35", "tier": "safe", "label": "低30~35分", "scoreBand": "-30~-35", "minGap": -35, "maxGap": -30, "targetSlots": 5, "candidateSlots": 10},
+]
 
 MATCH_PRIORITY = {
     "严格匹配": 0,
@@ -45,6 +65,63 @@ def _bool_value(value: Any, default: bool = True) -> bool:
     if isinstance(value, bool):
         return value
     return str(value).strip().lower() in {"1", "true", "yes", "y", "是", "允许", "on"}
+
+
+def _score_band_label(min_gap: int, max_gap: int) -> str:
+    if min_gap >= 0 and max_gap >= 0:
+        return f"+{min_gap}~+{max_gap}"
+    return f"-{abs(max_gap)}~-{abs(min_gap)}"
+
+
+def _normalize_strategy(strategy_config: dict[str, Any] | None = None) -> dict[str, Any]:
+    raw_bands = (strategy_config or {}).get("bands") or DEFAULT_STRATEGY_BANDS
+    bands = []
+    for raw in raw_bands:
+        band = {
+            "id": _text(raw.get("id")),
+            "tier": _text(raw.get("tier")),
+            "label": _text(raw.get("label")) or _text(raw.get("scoreBand")),
+            "scoreBand": _text(raw.get("scoreBand")),
+            "minGap": int(raw.get("minGap")),
+            "maxGap": int(raw.get("maxGap")),
+            "targetSlots": int(raw.get("targetSlots")),
+            "candidateSlots": int(raw.get("candidateSlots")),
+        }
+        if not band["scoreBand"]:
+            band["scoreBand"] = _score_band_label(band["minGap"], band["maxGap"])
+        if band["tier"] not in TIER_LABELS:
+            raise ValueError("策略分组只能是冲刺、稳妥或保底。")
+        if band["targetSlots"] < 0 or band["candidateSlots"] < 0:
+            raise ValueError("策略数量不能小于0。")
+        bands.append(band)
+
+    target_units = sum(band["targetSlots"] for band in bands)
+    if target_units != 80:
+        raise ValueError("当前正式志愿目标不是80，请调整策略后再生成。")
+
+    return {
+        "mode": _text((strategy_config or {}).get("mode")) or "recommended",
+        "targetUnits": target_units,
+        "candidateUnits": sum(band["candidateSlots"] for band in bands),
+        "bands": bands,
+    }
+
+
+def _band_contains(band: dict[str, Any], score_gap: int) -> bool:
+    min_gap = int(band["minGap"])
+    max_gap = int(band["maxGap"])
+    if min_gap >= 0:
+        if min_gap == 0:
+            return 0 <= score_gap <= max_gap
+        return min_gap < score_gap <= max_gap
+    return min_gap <= score_gap < max_gap
+
+
+def _band_for_score_gap(score_gap: int, bands: list[dict[str, Any]]) -> dict[str, Any] | None:
+    for band in bands:
+        if _band_contains(band, score_gap):
+            return band
+    return None
 
 
 def subjects_satisfy_requirement(selected_subjects: list[str], required_subjects: Any) -> bool:
@@ -169,6 +246,33 @@ def _preference_score(program: dict[str, Any], categories: list[str], majors: li
     return score
 
 
+def _major_fit_level(program: dict[str, Any], categories: list[str], majors: list[str]) -> int:
+    if not categories and not majors:
+        return 0
+    category = _text(program.get("major_category"))
+    major = _text(program.get("major"))
+    tags = _text(program.get("major_tags"))
+    if majors and any(keyword == major for keyword in majors):
+        return 0
+    if categories and category in categories:
+        return 0 if not majors else 1
+    if majors and any(keyword and (keyword in major or keyword in tags or keyword in category) for keyword in majors):
+        return 1
+    return 9
+
+
+def _sort_reason(item: dict[str, Any]) -> str:
+    tier_label = TIER_LABELS.get(item.get("tier"), item.get("tier", ""))
+    score_gap = int(item.get("scoreGap") or 0)
+    if score_gap > 0:
+        gap_text = f"往年最低分比当前高{score_gap}分"
+    elif score_gap < 0:
+        gap_text = f"往年最低分比当前低{abs(score_gap)}分"
+    else:
+        gap_text = "往年最低分与当前分数相同"
+    return f"{tier_label}{item.get('scoreBand', '')}；{gap_text}；同段按专业方向和往年分数从高到低排序。"
+
+
 def _candidate_key(item: dict[str, Any]) -> tuple[Any, ...]:
     return (item.get("university"), item.get("major"), item.get("year"))
 
@@ -281,10 +385,139 @@ def _assign_tiers(candidates: list[dict[str, Any]]) -> dict[str, list[dict[str, 
     return results
 
 
+def _strategy_sort_key(item: dict[str, Any]) -> tuple[Any, ...]:
+    return (
+        int(item.get("_majorFitLevel") or 0),
+        -int(item.get("min_score") or 0),
+        int(item.get("min_rank") or 0),
+        MATCH_PRIORITY.get(item.get("matchLevel"), 9),
+        item.get("university") or "",
+        item.get("major") or "",
+    )
+
+
+def _build_candidate_pool(
+    candidates: list[dict[str, Any]],
+    profile: dict[str, Any],
+    filters: dict[str, list[str]],
+    strategy: dict[str, Any],
+) -> tuple[list[dict[str, Any]], list[dict[str, Any]]]:
+    user_score = int(profile.get("score") or 0)
+    has_major_filter = bool(filters["categories"] or filters["majors"])
+    allow_major_expansion = _bool_value(profile.get("allowMajorExpansion"), False)
+    used: set[tuple[Any, ...]] = set()
+    candidate_pool: list[dict[str, Any]] = []
+    shortages: list[dict[str, Any]] = []
+
+    annotated = []
+    for candidate in candidates:
+        score_gap = int(candidate.get("min_score") or 0) - user_score
+        band = _band_for_score_gap(score_gap, strategy["bands"])
+        if not band:
+            continue
+        major_fit = _major_fit_level(candidate, filters["categories"], filters["majors"])
+        if has_major_filter and major_fit >= 9 and not allow_major_expansion:
+            continue
+        item = dict(candidate)
+        item["tier"] = band["tier"]
+        item["tierLabel"] = TIER_LABELS[band["tier"]]
+        item["scoreBand"] = band["scoreBand"]
+        item["scoreGap"] = score_gap
+        item["bandId"] = band["id"]
+        item["bandLabel"] = band["label"]
+        item["targetSlots"] = band["targetSlots"]
+        item["candidateSlots"] = band["candidateSlots"]
+        item["_majorFitLevel"] = major_fit
+        item["_bandOrder"] = strategy["bands"].index(band)
+        item["sortReason"] = _sort_reason(item)
+        annotated.append(item)
+
+    selected_pool: list[dict[str, Any]] = []
+    for band in strategy["bands"]:
+        band_items = sorted(
+            [item for item in annotated if item["bandId"] == band["id"]],
+            key=_strategy_sort_key,
+        )
+        selected = _select_unique(band_items, band["candidateSlots"], used)
+        selected_pool.extend(selected)
+        if len(selected) < band["candidateSlots"]:
+            shortages.append(
+                {
+                    "bandId": band["id"],
+                    "tier": band["tier"],
+                    "scoreBand": band["scoreBand"],
+                    "candidateSlots": band["candidateSlots"],
+                    "available": len(selected),
+                }
+            )
+
+    for tier in TIER_LABELS:
+        tier_target = sum(band["candidateSlots"] for band in strategy["bands"] if band["tier"] == tier)
+        tier_count = len([item for item in selected_pool if item["tier"] == tier])
+        if tier_count >= tier_target:
+            continue
+        tier_items = sorted(
+            [item for item in annotated if item["tier"] == tier],
+            key=lambda item: (int(item.get("_bandOrder") or 0), _strategy_sort_key(item)),
+        )
+        selected_pool.extend(_select_unique(tier_items, tier_target - tier_count, used))
+
+    selected_pool.sort(key=lambda item: (int(item.get("_bandOrder") or 0), _strategy_sort_key(item)))
+    band_ranks: dict[str, int] = {}
+    for item in selected_pool:
+        band_id = item["bandId"]
+        band_ranks[band_id] = band_ranks.get(band_id, 0) + 1
+        item["candidateRank"] = band_ranks[band_id]
+        candidate_pool.append({key: value for key, value in item.items() if not key.startswith("_")})
+
+    return candidate_pool, shortages
+
+
+def _default_wishlist_from_pool(candidate_pool: list[dict[str, Any]], strategy: dict[str, Any]) -> list[dict[str, Any]]:
+    used: set[tuple[Any, ...]] = set()
+    wishlist: list[dict[str, Any]] = []
+    tier_targets = {
+        tier: sum(band["targetSlots"] for band in strategy["bands"] if band["tier"] == tier)
+        for tier in TIER_LABELS
+    }
+
+    for band in strategy["bands"]:
+        band_items = [item for item in candidate_pool if item["bandId"] == band["id"]]
+        for item in band_items:
+            if len([row for row in wishlist if row["tier"] == band["tier"]]) >= tier_targets[band["tier"]]:
+                break
+            key = _candidate_key(item)
+            if key in used:
+                continue
+            wishlist.append(dict(item))
+            used.add(key)
+            if len([row for row in wishlist if row["bandId"] == band["id"]]) >= band["targetSlots"]:
+                break
+
+    for tier, target in tier_targets.items():
+        tier_count = len([item for item in wishlist if item["tier"] == tier])
+        if tier_count >= target:
+            continue
+        for item in [row for row in candidate_pool if row["tier"] == tier]:
+            key = _candidate_key(item)
+            if key in used:
+                continue
+            wishlist.append(dict(item))
+            used.add(key)
+            tier_count += 1
+            if tier_count >= target:
+                break
+
+    for index, item in enumerate(wishlist, start=1):
+        item["fillRank"] = index
+    return wishlist
+
+
 def recommend_choices(
     programs: list[dict[str, Any]],
     profile: dict[str, Any],
     limit_per_tier: int | None = None,
+    strategy_config: dict[str, Any] | None = None,
 ) -> dict[str, Any]:
     user_rank = int(profile.get("rank") or 0)
     if user_rank <= 0:
@@ -302,44 +535,60 @@ def recommend_choices(
             "fillSummary": {},
         }
 
+    strategy = _normalize_strategy(strategy_config)
     candidates, filters = _build_candidates(programs, profile)
-    results = _assign_tiers(candidates)
+    candidate_pool, shortages = _build_candidate_pool(candidates, profile, filters, strategy)
+    default_wishlist = _default_wishlist_from_pool(candidate_pool, strategy)
     if limit_per_tier is not None:
-        results = {key: items[:limit_per_tier] for key, items in results.items()}
+        limited: list[dict[str, Any]] = []
+        for tier in ["aspire", "stable", "safe"]:
+            limited.extend([item for item in default_wishlist if item["tier"] == tier][:limit_per_tier])
+        default_wishlist = limited
 
-    fill_rank = 1
-    for tier, items in results.items():
-        for item in items:
-            item["tier"] = TIERS[tier]
-            item["fillRank"] = fill_rank
-            item["reasonDetails"] = _reason_details(tier, user_rank, item)
-            item["reason"] = "；".join(item["reasonDetails"])
-            item["riskFlags"] = _risk_flags(tier, item)
-            item["risk"] = "；".join(item["riskFlags"])
-            item["sourceEvidence"] = _source_evidence(item)
-            item["verifyRequired"] = bool(item.get("verify_required", 1))
-            fill_rank += 1
-        results[tier] = [{key: value for key, value in item.items() if key != "_preferenceScore"} for item in items]
+    for item in default_wishlist:
+        tier_key = item["tier"]
+        item["tierKey"] = tier_key
+        item["tier"] = TIER_LABELS[tier_key]
+        item["reasonDetails"] = _reason_details(tier_key, user_rank, item)
+        item["reasonDetails"].append(item["sortReason"])
+        item["reason"] = "；".join(item["reasonDetails"])
+        item["riskFlags"] = _risk_flags(tier_key, item)
+        item["risk"] = "；".join(item["riskFlags"])
+        item["sourceEvidence"] = _source_evidence(item)
+        item["verifyRequired"] = bool(item.get("verify_required", 1))
 
+    results = {
+        "aspire": [item for item in default_wishlist if item.get("tierKey") == "aspire"],
+        "stable": [item for item in default_wishlist if item.get("tierKey") == "stable"],
+        "safe": [item for item in default_wishlist if item.get("tierKey") == "safe"],
+    }
     selected = results["aspire"] + results["stable"] + results["safe"]
-    total = sum(len(items) for items in results.values())
+    total = len(selected)
+    target_units = strategy["targetUnits"]
     if total == 0:
-        message = "当前硬条件下没有可用的官方来源候选；请检查位次、选科、民办或中外合作设置。系统不会用 AI 编造结果。"
-    elif total < TARGET_UNITS:
-        message = f"硬条件下官方可用候选不足80个，已生成 {total} 个真实参考志愿；系统不会用 AI 编造结果。"
+        message = "当前硬条件和策略分数段下没有可用候选；请放宽专业、省份或自定义分数段。"
+    elif total < target_units:
+        message = f"当前策略目标为{target_units}个正式志愿，已生成{total}个真实候选；不足部分不会用无关专业硬凑。"
     else:
-        message = f"已按浙江普通类“院校+专业（类）”单位生成 {total} 个参考志愿；不够严格匹配时已按规则扩展，并在每条结果中说明。"
+        message = f"已按当前冲稳保策略生成{total}个正式志愿，并提供{len(candidate_pool)}个候选供拖拽选择。"
 
-    fill_summary = _fill_summary(selected, TARGET_UNITS, len(candidates))
-    expansion_suggestions = [
-        {"reason": note, "university": "", "major": ""}
-        for note in fill_summary["notes"]
-    ]
+    fill_summary = _fill_summary(selected, target_units, len(candidates))
+    notes = list(fill_summary.get("notes", []))
+    for shortage in shortages:
+        if shortage["available"] < shortage["candidateSlots"]:
+            notes.append(
+                f"{TIER_LABELS[shortage['tier']]}{shortage['scoreBand']}候选不足：需要{shortage['candidateSlots']}个，当前{shortage['available']}个。"
+            )
+    fill_summary["notes"] = notes
+    expansion_suggestions = [{"reason": note, "university": "", "major": ""} for note in notes]
 
     return {
         **results,
+        "strategy": {**strategy, "shortages": shortages},
+        "candidatePool": candidate_pool,
+        "defaultWishlist": default_wishlist,
         "insufficientData": total == 0,
-        "relaxed": fill_summary.get("expandedUnits", 0) > 0,
+        "relaxed": bool(shortages),
         "filterSummary": {
             "subjects": _list(profile.get("subjects")),
             "directionType": profile.get("directionType") or "综合类",
@@ -348,9 +597,12 @@ def recommend_choices(
             "majorPreferences": filters["majors"],
         },
         "message": message,
-        "targetUnits": TARGET_UNITS,
+        "targetUnits": target_units,
         "totalUnits": total,
-        "tierTargets": TIER_LIMITS,
+        "tierTargets": {
+            tier: sum(band["targetSlots"] for band in strategy["bands"] if band["tier"] == tier)
+            for tier in ["aspire", "stable", "safe"]
+        },
         "fillSummary": fill_summary,
         "expansionSuggestions": expansion_suggestions,
     }
