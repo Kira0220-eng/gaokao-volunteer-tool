@@ -1,9 +1,10 @@
+import os
 import tempfile
 import unittest
 from pathlib import Path
 from unittest.mock import patch
 
-from backend.app import create_app
+from backend.app import create_app, server_config_from_env
 from backend.data_store import OFFICIAL_SOURCES
 from backend.data_store import DataStore
 
@@ -19,6 +20,18 @@ class AppTests(unittest.TestCase):
 
     def tearDown(self):
         self.tmp.cleanup()
+
+    def test_server_config_defaults_to_private_localhost_port(self):
+        with patch.dict(os.environ, {}, clear=True):
+            config = server_config_from_env()
+
+        self.assertEqual(config, {"host": "127.0.0.1", "port": 5000})
+
+    def test_server_config_can_bind_lan_host_and_custom_port(self):
+        with patch.dict(os.environ, {"GAOKAO_HOST": "0.0.0.0", "GAOKAO_PORT": "8088"}, clear=True):
+            config = server_config_from_env()
+
+        self.assertEqual(config, {"host": "0.0.0.0", "port": 8088})
 
     def test_health_reports_ok(self):
         response = self.client.get("/api/health")

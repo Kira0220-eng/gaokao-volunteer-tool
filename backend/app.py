@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import os
 from pathlib import Path
 from typing import Any
 
@@ -16,6 +17,15 @@ from backend.wishlist import annotated_to_csv, annotate_wishlist, parse_wishlist
 
 
 DISCLAIMER = "本工具只做浙江普通类志愿参考和官方来源核验辅助，不承诺录取，不替代浙江省正式填报系统。每条结果都必须回到官方来源复核后再用于填报。"
+
+
+def server_config_from_env() -> dict[str, Any]:
+    host = os.environ.get("GAOKAO_HOST", "127.0.0.1").strip() or "127.0.0.1"
+    try:
+        port = int(os.environ.get("GAOKAO_PORT", "5000"))
+    except ValueError:
+        port = 5000
+    return {"host": host, "port": port}
 
 
 def create_app(db_path: str | Path = "data/admissions.db") -> Flask:
@@ -181,4 +191,4 @@ app = create_app()
 
 
 if __name__ == "__main__":
-    app.run(host="127.0.0.1", port=5000, debug=False)
+    app.run(**server_config_from_env(), debug=False)

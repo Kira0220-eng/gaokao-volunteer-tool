@@ -319,17 +319,43 @@ http://127.0.0.1:5000
 - 下载验证限制：
   - Codex 内置浏览器不支持下载事件，无法在这里确认 Blob CSV 文件真实落地。
   - 导出按钮和前端生成 CSV 逻辑仍保留；建议在普通浏览器中最终点一次“导出右侧志愿表”确认文件保存。
-- 当前可打开地址：
+- 该轮临时验证地址曾使用 `http://localhost:5001`，不是长期入口；后续已统一改为 `http://127.0.0.1:5000`。
+
+## 2026-06-01 启动稳定性与局域网分享修复
+
+- 根因确认：
+  - `localhost:5001` 是临时验证端口，服务进程结束后自然会 `ERR_CONNECTION_REFUSED`。
+  - `localhost` 只代表访问者自己的电脑，发给别人不能跨电脑访问。
+  - Windows 上 `localhost` 偶尔解析/超时不稳定，健康检查统一改用 `127.0.0.1`。
+- 已加固本机稳定入口：
+  - 长期本机地址统一为 `http://127.0.0.1:5000`。
+  - `start_server.cmd` 会先检查服务是否已运行，已运行就快速退出，不再重复安装依赖和重建数据。
+  - 服务日志会写入 `server.out.log` 和 `server.err.log`。
+  - `backend.app` 支持通过 `GAOKAO_HOST` 和 `GAOKAO_PORT` 调整监听地址和端口。
+- 已加固局域网分享：
+  - 新增 `start_lan_server.cmd`，用 `GAOKAO_HOST=0.0.0.0` 启动服务。
+  - 新增 `detect_lan_ip.ps1`，自动显示同一 Wi-Fi / 局域网可访问地址。
+  - 当前已验证本机局域网地址：`http://192.168.0.150:5000`。
+  - 已添加 Windows 防火墙规则 `Gaokao Volunteer Tool 5000`，放行 TCP 5000 端口。
+- 已加固自动恢复：
+  - 新增 `install_autostart.ps1`，`install_autostart.cmd` 会调用它创建计划任务。
+  - 已安装 Windows 计划任务 `GaokaoVolunteerTool`。
+  - 任务会在 Windows 登录后启动局域网分享模式，并每 5 分钟检查一次；如果服务不在，会自动拉起。
+  - 自动启动任务已确认指向 `start_lan_server.cmd`，并关闭“用电池时不启动/停止”的限制。
+- 已验证：
 
 ```text
-http://localhost:5001
+http://127.0.0.1:5000/api/health
+http://192.168.0.150:5000/api/health
 ```
 
-- 本轮全量测试：
+两个地址都返回 23,131 条官方投档数据的健康接口。
+
+- 测试：
 
 ```text
 python -m unittest discover -s tests -q
-Ran 49 tests in 9.591s
+Ran 54 tests
 OK
 ```
 
