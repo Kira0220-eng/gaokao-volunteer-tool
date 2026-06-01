@@ -12,6 +12,8 @@ const disclaimerEl = document.querySelector("#disclaimer");
 const copyButton = document.querySelector("#copyButton");
 const downloadWishlistButton = document.querySelector("#downloadWishlistButton");
 const copyStatus = document.querySelector("#copyStatus");
+const copyFallback = document.querySelector("#copyFallback");
+const copyFallbackText = document.querySelector("#copyFallbackText");
 const syncButton = document.querySelector("#syncButton");
 const importButton = document.querySelector("#importButton");
 const sourceStatus = document.querySelector("#sourceStatus");
@@ -579,6 +581,18 @@ function resultToText(data) {
   return lines.join("\n");
 }
 
+function showCopyFallback(text) {
+  copyFallbackText.value = text;
+  copyFallback.classList.remove("hidden");
+  copyFallbackText.focus();
+  copyFallbackText.select();
+}
+
+function hideCopyFallback() {
+  copyFallback.classList.add("hidden");
+  copyFallbackText.value = "";
+}
+
 function downloadWishlistCsv() {
   if (!state.wishlist.length) return;
   const header = ["序号", "梯度", "院校", "专业", "省份", "城市", "选科要求", "年份", "最低分", "最低位次", "分差", "分数段", "匹配方式", "来源链接", "排序说明"];
@@ -622,6 +636,7 @@ function renderResult(data) {
   renderAdvice(data.advice);
   copyButton.disabled = false;
   copyStatus.textContent = "";
+  hideCopyFallback();
 }
 
 async function loadOptions() {
@@ -655,7 +670,11 @@ async function checkHealth() {
   try {
     const response = await fetch("/api/health");
     const data = await response.json();
-    healthStatus.textContent = `数据 ${data.officialProgramCount || data.programCount} 条 · 来源优先`;
+    if (data.officialExamProgramCount) {
+      healthStatus.textContent = `官方投档 ${data.officialExamProgramCount} 条 · 待核验 ${data.pendingReviewProgramCount || 0} 条`;
+    } else {
+      healthStatus.textContent = `数据 ${data.officialProgramCount || data.programCount} 条 · 来源优先`;
+    }
     disclaimerEl.textContent = data.disclaimer;
   } catch (error) {
     healthStatus.textContent = "服务未连接";
@@ -712,11 +731,14 @@ form.addEventListener("submit", async (event) => {
 
 copyButton.addEventListener("click", async () => {
   if (!latestResult) return;
+  const text = resultToText(latestResult);
   try {
-    await navigator.clipboard.writeText(resultToText(latestResult));
+    await navigator.clipboard.writeText(text);
     copyStatus.textContent = "已复制";
+    hideCopyFallback();
   } catch (error) {
-    copyStatus.textContent = "复制失败，请手动选择文本";
+    showCopyFallback(text);
+    copyStatus.textContent = "复制失败，已展开可复制文本";
   }
 });
 
@@ -752,7 +774,8 @@ syncButton.addEventListener("click", async () => {
   try {
     const response = await fetch("/api/data/sync", { method: "POST" });
     const data = await response.json();
-    sourceStatus.textContent = `${data.notice || "来源已刷新"} 当前可用参考数据 ${data.totalOfficialPrograms || 0} 条。`;
+    const stats = data.dataStats || {};
+    sourceStatus.textContent = `${data.notice || "来源已刷新"} 当前官方投档 ${stats.officialExamProgramCount || 0} 条，待核验 ${stats.pendingReviewProgramCount || 0} 条。`;
     await Promise.all([loadOptions(), loadSources(), checkHealth()]);
   } catch (error) {
     sourceStatus.textContent = error.message;

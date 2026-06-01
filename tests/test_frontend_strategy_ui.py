@@ -38,6 +38,16 @@ class FrontendStrategyUiTests(unittest.TestCase):
         ]:
             self.assertIn(marker, self.js)
 
+    def test_wishlist_title_explains_the_80_limit_without_implying_full_count(self):
+        self.assertIn("最多 80 个，导出时保留这里的顺序", self.html)
+        self.assertNotIn("<h3>右侧 80 志愿表</h3>", self.html)
+
+    def test_copy_failure_exposes_manual_fallback_textarea(self):
+        self.assertIn('id="copyFallback"', self.html)
+        self.assertIn('id="copyFallbackText"', self.html)
+        self.assertIn("function showCopyFallback", self.js)
+        self.assertIn("copyFallbackText.select()", self.js)
+
 
 if __name__ == "__main__":
     unittest.main()

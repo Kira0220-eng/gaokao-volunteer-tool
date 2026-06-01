@@ -6,6 +6,17 @@ from backend.data_store import OFFICIAL_SOURCES, DataStore
 
 
 class DataStoreTests(unittest.TestCase):
+    def test_connect_uses_memory_temp_store_for_index_rebuilds(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            store = DataStore(Path(tmp) / "admissions.db")
+            conn = store.connect()
+            try:
+                temp_store = conn.execute("PRAGMA temp_store").fetchone()[0]
+            finally:
+                conn.close()
+
+        self.assertEqual(temp_store, 2)
+
     def test_seed_creates_programs_and_rank_segments(self):
         with tempfile.TemporaryDirectory() as tmp:
             store = DataStore(Path(tmp) / "admissions.db")
@@ -83,6 +94,104 @@ class DataStoreTests(unittest.TestCase):
         self.assertEqual(len(sources), 1)
         self.assertEqual(sources[0]["source_key"], known["source_key"])
         self.assertEqual(sources[0]["source_title"], known["source_title"])
+
+    def test_import_official_programs_updates_source_counts_and_replaces_seed_rows(self):
+        known = OFFICIAL_SOURCES[0]
+        official_rows = [
+            {
+                "university": "杭州电子科技大学",
+                "major": f"计算机科学与技术{i}",
+                "city": "杭州",
+                "province": "浙江",
+                "school_province": "浙江",
+                "required_subjects": "待核验",
+                "subject": "待核验",
+                "major_category": "计算机类",
+                "major_tags": "计算机科学与技术,计算机类",
+                "school_type": "待核验",
+                "cooperation": "否",
+                "min_score": 650 - i,
+                "min_rank": 9000 + i,
+                "year": 2025,
+                "source": known["source_title"],
+                "source_key": known["source_key"],
+                "source_url": known["source_url"],
+                "source_title": known["source_title"],
+                "source_file": "data/official_sources/first.xls",
+                "source_status": "official_exam_parsed",
+                "source_excerpt": "浙江省教育考试院官方投档表",
+                "verify_required": 1,
+                "source_type": "zhejiang_exam",
+                "school_code": "0006",
+                "major_code": f"{i:03d}",
+                "batch": "第一段",
+                "plan_count": 10 + i,
+            }
+            for i in range(12)
+        ]
+
+        with tempfile.TemporaryDirectory() as tmp:
+            store = DataStore(Path(tmp) / "admissions.db")
+            store.initialize()
+            store.seed_official_reference_data()
+
+            store.import_official_programs(known, official_rows)
+            programs = [
+                row
+                for row in store.list_programs()
+                if row["source_key"] == known["source_key"] and row["university"] == "杭州电子科技大学"
+            ]
+            sources = [source for source in store.list_sources() if source["source_key"] == known["source_key"]]
+
+        self.assertEqual(len(programs), 12)
+        self.assertEqual(sources[0]["parsed_count"], 12)
+        self.assertEqual(programs[0]["source_type"], "zhejiang_exam")
+        self.assertEqual(programs[0]["batch"], "第一段")
+
+    def test_import_official_programs_removes_demo_reference_rows(self):
+        known = OFFICIAL_SOURCES[0]
+        official_rows = [
+            {
+                "university": "浙江大学",
+                "major": "工科试验班",
+                "city": "杭州",
+                "province": "浙江",
+                "school_province": "浙江",
+                "required_subjects": "待核验",
+                "subject": "待核验",
+                "major_category": "工科类",
+                "major_tags": "工科试验班,工科类",
+                "school_type": "待核验",
+                "cooperation": "否",
+                "min_score": 673,
+                "min_rank": 2895,
+                "year": 2025,
+                "source": known["source_title"],
+                "source_key": known["source_key"],
+                "source_url": known["source_url"],
+                "source_title": known["source_title"],
+                "source_file": "data/official_sources/first.xls",
+                "source_status": "official_exam_parsed",
+                "source_excerpt": "浙江省教育考试院官方投档表",
+                "verify_required": 1,
+                "source_type": "zhejiang_exam",
+                "school_code": "0001",
+                "major_code": "013",
+                "batch": "第一段",
+                "plan_count": 412,
+            }
+        ]
+
+        with tempfile.TemporaryDirectory() as tmp:
+            store = DataStore(Path(tmp) / "admissions.db")
+            store.initialize()
+            store.seed_demo_data()
+
+            store.import_official_programs(known, official_rows)
+            programs = store.list_programs()
+
+        self.assertEqual(len(programs), 1)
+        self.assertEqual(programs[0]["source_type"], "zhejiang_exam")
 
 
 if __name__ == "__main__":

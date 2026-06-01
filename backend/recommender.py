@@ -128,6 +128,8 @@ def subjects_satisfy_requirement(selected_subjects: list[str], required_subjects
     required = _list(required_subjects)
     if not required or required == ["不限"] or "不限" in required:
         return True
+    if required == ["待核验"] or "待核验" in required:
+        return True
     selected = set(selected_subjects)
     return set(required).issubset(selected)
 
@@ -200,7 +202,9 @@ def _reason_details(tier: str, user_rank: int, program: dict[str, Any]) -> list[
 def _risk_flags(tier: str, program: dict[str, Any]) -> list[str]:
     flags = ["需核验官方来源是否为最新年份和对应批次"]
     required = _text(program.get("required_subjects"))
-    if required and required != "不限":
+    if required == "待核验":
+        flags.append("选科要求待高校官网或选考要求表继续核验")
+    elif required and required != "不限":
         flags.append(f"必须满足选考科目：{required.replace(',', '+')}")
     if tier == "aspire":
         flags.append("冲刺志愿存在无法投档风险")

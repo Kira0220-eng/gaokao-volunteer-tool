@@ -431,6 +431,22 @@ button:disabled {
   font-weight: 700;
 }
 
+.copy-fallback {
+  margin: -4px 0 16px;
+}
+
+.copy-fallback textarea {
+  min-height: 180px;
+  width: 100%;
+  resize: vertical;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  padding: 12px;
+  color: var(--ink);
+  background: #f8fbff;
+  line-height: 1.65;
+}
+
 .notice {
   border: 1px solid #f1d59e;
   border-radius: 8px;

@@ -105,6 +105,67 @@ class AppTests(unittest.TestCase):
             any(source["source_title"] == known["source_title"] for source in response.json["sources"])
         )
 
+    def test_recommend_uses_imported_official_exam_rows_for_larger_candidate_pool(self):
+        known = OFFICIAL_SOURCES[0]
+        store = DataStore(self.db_path)
+        rows = []
+        for i in range(18):
+            rows.append(
+                {
+                    "university": "杭州电子科技大学",
+                    "major": f"计算机科学与技术{i}",
+                    "city": "杭州",
+                    "province": "浙江",
+                    "school_province": "浙江",
+                    "required_subjects": "待核验",
+                    "subject": "待核验",
+                    "major_category": "计算机类",
+                    "major_tags": "计算机科学与技术,计算机类",
+                    "school_type": "待核验",
+                    "cooperation": "否",
+                    "min_score": 670 - i,
+                    "min_rank": 5000 + i * 300,
+                    "year": 2025,
+                    "source": known["source_title"],
+                    "source_key": known["source_key"],
+                    "source_url": known["source_url"],
+                    "source_title": known["source_title"],
+                    "source_file": "data/official_sources/first.xls",
+                    "source_status": "official_exam_parsed",
+                    "source_excerpt": "浙江省教育考试院官方投档表",
+                    "verify_required": 1,
+                    "source_type": "zhejiang_exam",
+                    "school_code": "0006",
+                    "major_code": f"{i:03d}",
+                    "batch": "第一段",
+                    "plan_count": 20,
+                }
+            )
+        store.import_official_programs(known, rows)
+
+        response = self.client.post(
+            "/api/recommend",
+            json={
+                "score": 656,
+                "rank": "",
+                "subjects": ["物理", "化学", "生物"],
+                "provincePreferences": ["浙江"],
+                "majorCategories": ["计算机类"],
+                "majorPreferences": [],
+                "allowPrivate": True,
+                "allowCooperation": True,
+            },
+        )
+
+        self.assertEqual(response.status_code, 200)
+        recommendations = response.json["recommendations"]
+        self.assertGreaterEqual(recommendations["totalUnits"], 18)
+        self.assertEqual(response.json["dataStats"]["officialExamProgramCount"], 18)
+        self.assertIn("官方投档库", response.json["dataNotice"])
+        self.assertTrue(
+            all(item["source_type"] == "zhejiang_exam" for item in recommendations["candidatePool"])
+        )
+
 
 if __name__ == "__main__":
     unittest.main()

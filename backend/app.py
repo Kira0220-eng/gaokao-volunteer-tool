@@ -8,6 +8,7 @@ from flask_cors import CORS
 
 from backend.ai_advisor import generate_ai_advice
 from backend.data_store import DataStore
+from backend.official_admissions import import_zhejiang_exam_excels
 from backend.official_sync import download_official_sources
 from backend.profile import normalize_profile
 from backend.recommender import recommend_choices
@@ -26,17 +27,30 @@ def create_app(db_path: str | Path = "data/admissions.db") -> Flask:
     if store.official_program_count() == 0:
         store.seed_official_reference_data()
 
+    def data_stats() -> dict[str, int]:
+        return store.official_data_stats()
+
+    def data_notice(stats: dict[str, int]) -> str:
+        return (
+            f"当前官方投档库 {stats['officialExamProgramCount']} 条；"
+            f"高校官网补充 {stats['schoolOfficialSupplementCount']} 条；"
+            f"待人工核验 {stats['pendingReviewProgramCount']} 条。"
+            "正式填报前必须回到每条结果的官方来源复核。"
+        )
+
     @app.get("/")
     def index():
         return send_from_directory(static_dir, "index.html")
 
     @app.get("/api/health")
     def health():
+        stats = data_stats()
         return jsonify(
             {
                 "status": "ok",
                 "programCount": store.program_count(),
                 "officialProgramCount": store.official_program_count(),
+                **stats,
                 "disclaimer": DISCLAIMER,
             }
         )
@@ -58,16 +72,22 @@ def create_app(db_path: str | Path = "data/admissions.db") -> Flask:
             return jsonify({"error": str(exc), "disclaimer": DISCLAIMER}), 400
 
         try:
-            recommendations = recommend_choices(store.list_programs(), profile, strategy_config=payload.get("strategy"))
+            recommendations = recommend_choices(
+                store.list_recommendation_programs(),
+                profile,
+                strategy_config=payload.get("strategy"),
+            )
         except ValueError as exc:
             return jsonify({"error": str(exc), "disclaimer": DISCLAIMER}), 400
         advice = generate_ai_advice(profile, recommendations)
+        stats = data_stats()
         return jsonify(
             {
                 "profile": profile,
                 "recommendations": recommendations,
                 "advice": advice,
-                "dataNotice": "当前结果来自已登记的官方公开来源或待核验公开来源；正式填报前必须点击每条结果的官方来源复核。",
+                "dataStats": stats,
+                "dataNotice": data_notice(stats),
                 "disclaimer": DISCLAIMER,
             }
         )
@@ -78,14 +98,24 @@ def create_app(db_path: str | Path = "data/admissions.db") -> Flask:
         results = download_official_sources()
         store.upsert_sources_from_results(results)
         store.seed_official_reference_data()
+        saved_excels = [
+            saved_file
+            for result in results
+            for saved_file in result.get("savedFiles", [])
+            if str(saved_file).lower().endswith(".xls")
+        ]
+        parsed_results = import_zhejiang_exam_excels(store, files=saved_excels)
         after = store.official_program_count()
+        stats = data_stats()
         return jsonify(
             {
                 "status": "ok",
                 "results": results,
+                "parsedResults": parsed_results,
                 "sources": store.list_sources(),
                 "importedCount": max(after - before, 0),
                 "totalOfficialPrograms": after,
+                "dataStats": stats,
                 "notice": "已下载/刷新官方来源，并同步更新可用参考数据；不同文件格式仍需人工核验字段。",
             }
         )

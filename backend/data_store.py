@@ -259,6 +259,7 @@ class DataStore:
         self.db_path.parent.mkdir(parents=True, exist_ok=True)
         conn = sqlite3.connect(self.db_path)
         conn.row_factory = sqlite3.Row
+        conn.execute("PRAGMA temp_store = MEMORY")
         return conn
 
     def initialize(self) -> None:
@@ -356,12 +357,14 @@ class DataStore:
                 """
             )
             self._ensure_program_columns(conn)
+            conn.execute("DROP INDEX IF EXISTS idx_program_unique")
             conn.execute(
                 """
                 CREATE UNIQUE INDEX IF NOT EXISTS idx_program_unique
-                ON programs(university, major, year, source_key)
+                ON programs(university, major, year, source_key, major_code)
                 """
             )
+            self._purge_demo_reference_rows_if_official_exists(conn)
             conn.commit()
         finally:
             conn.close()
@@ -376,10 +379,50 @@ class DataStore:
             "source_status": "TEXT NOT NULL DEFAULT 'unverified'",
             "source_excerpt": "TEXT NOT NULL DEFAULT ''",
             "verify_required": "INTEGER NOT NULL DEFAULT 1",
+            "source_type": "TEXT NOT NULL DEFAULT 'demo_reference'",
+            "school_code": "TEXT NOT NULL DEFAULT ''",
+            "major_code": "TEXT NOT NULL DEFAULT ''",
+            "batch": "TEXT NOT NULL DEFAULT ''",
+            "plan_count": "INTEGER NOT NULL DEFAULT 0",
         }
         for name, spec in columns.items():
             if name not in existing:
                 conn.execute(f"ALTER TABLE programs ADD COLUMN {name} {spec}")
+
+    def _purge_demo_reference_rows_if_official_exists(self, conn: sqlite3.Connection) -> None:
+        official_count = int(
+            conn.execute(
+                """
+                SELECT COUNT(*)
+                FROM programs
+                WHERE source_type IN ('zhejiang_exam', 'school_official')
+                """
+            ).fetchone()[0]
+        )
+        if official_count == 0:
+            return
+
+        conn.execute(
+            """
+            DELETE FROM programs
+            WHERE source_type = 'demo_reference'
+               OR source_key = ''
+               OR source_url = ''
+            """
+        )
+        conn.execute(
+            """
+            DELETE FROM admissions
+            WHERE NOT EXISTS (
+                SELECT 1
+                FROM programs
+                WHERE programs.university = admissions.university
+                  AND programs.major = admissions.major
+                  AND programs.year = admissions.year
+                  AND programs.source_key = admissions.source_key
+            )
+            """
+        )
 
     def seed_demo_data(self) -> None:
         self.seed_official_reference_data(programs=DEMO_PROGRAMS)
@@ -446,6 +489,63 @@ class DataStore:
         finally:
             conn.close()
 
+    def import_official_programs(self, source: dict[str, Any], programs: list[dict[str, Any]]) -> None:
+        conn = self.connect()
+        source_key = source["source_key"]
+        try:
+            conn.execute("DELETE FROM programs WHERE source_key = ?", (source_key,))
+            conn.executemany(
+                """
+                INSERT OR REPLACE INTO programs
+                (university, major, city, province, school_province, subject, required_subjects,
+                 major_category, major_tags, school_type, cooperation, min_score, min_rank, year, source,
+                 source_key, source_url, source_title, source_file, source_status, source_excerpt, verify_required,
+                 source_type, school_code, major_code, batch, plan_count)
+                VALUES (:university, :major, :city, :province, :school_province, :subject, :required_subjects,
+                        :major_category, :major_tags, :school_type, :cooperation, :min_score, :min_rank, :year, :source,
+                        :source_key, :source_url, :source_title, :source_file, :source_status, :source_excerpt, :verify_required,
+                        :source_type, :school_code, :major_code, :batch, :plan_count)
+                """,
+                programs,
+            )
+            conn.executemany(
+                """
+                INSERT OR REPLACE INTO universities (name, province, city, school_type)
+                VALUES (:university, :school_province, :city, :school_type)
+                """,
+                programs,
+            )
+            conn.executemany(
+                """
+                INSERT OR REPLACE INTO admissions
+                (university, major, year, min_score, min_rank, source_key, verify_required)
+                VALUES (:university, :major, :year, :min_score, :min_rank, :source_key, :verify_required)
+                """,
+                programs,
+            )
+            conn.execute(
+                """
+                INSERT OR REPLACE INTO sources
+                (source_key, source_title, source_url, source_file, year, status, parsed_count, failed_count, message)
+                VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
+                """,
+                (
+                    source_key,
+                    source["source_title"],
+                    source["source_url"],
+                    programs[0]["source_file"] if programs else source.get("source_file", ""),
+                    source["year"],
+                    "parsed",
+                    len(programs),
+                    0,
+                    f"已解析浙江省教育考试院官方投档表 {len(programs)} 条；选科要求和院校省份仍需继续用高校官网核验。",
+                ),
+            )
+            self._purge_demo_reference_rows_if_official_exists(conn)
+            conn.commit()
+        finally:
+            conn.close()
+
     def upsert_sources_from_results(self, results: list[dict[str, Any]]) -> None:
         conn = self.connect()
         try:
@@ -487,7 +587,8 @@ class DataStore:
                 """
                 SELECT university, major, city, province, school_province, subject, required_subjects,
                        major_category, major_tags, school_type, cooperation, min_score, min_rank, year, source,
-                       source_key, source_url, source_title, source_file, source_status, source_excerpt, verify_required
+                       source_key, source_url, source_title, source_file, source_status, source_excerpt, verify_required,
+                       source_type, school_code, major_code, batch, plan_count
                 FROM programs
                 ORDER BY year DESC, min_rank ASC, university ASC, major ASC
                 """
@@ -495,6 +596,15 @@ class DataStore:
         finally:
             conn.close()
         return [dict(row) for row in rows]
+
+    def list_recommendation_programs(self) -> list[dict[str, Any]]:
+        programs = self.list_programs()
+        official_rows = [
+            row
+            for row in programs
+            if row.get("source_type") in {"zhejiang_exam", "school_official"}
+        ]
+        return official_rows or programs
 
     def list_rank_segments(self) -> list[dict[str, Any]]:
         conn = self.connect()
@@ -552,6 +662,29 @@ class DataStore:
                     "SELECT COUNT(*) FROM programs WHERE source_url <> '' AND source_status <> 'unverified'"
                 ).fetchone()[0]
             )
+        finally:
+            conn.close()
+
+    def official_data_stats(self) -> dict[str, int]:
+        conn = self.connect()
+        try:
+            row = conn.execute(
+                """
+                SELECT
+                    COUNT(*) AS total,
+                    SUM(CASE WHEN source_type = 'zhejiang_exam' THEN 1 ELSE 0 END) AS official_exam,
+                    SUM(CASE WHEN source_type = 'school_official' THEN 1 ELSE 0 END) AS school_official,
+                    SUM(CASE WHEN verify_required = 1 THEN 1 ELSE 0 END) AS pending_review
+                FROM programs
+                WHERE source_url <> ''
+                """
+            ).fetchone()
+            return {
+                "officialProgramCount": int(row["total"] or 0),
+                "officialExamProgramCount": int(row["official_exam"] or 0),
+                "schoolOfficialSupplementCount": int(row["school_official"] or 0),
+                "pendingReviewProgramCount": int(row["pending_review"] or 0),
+            }
         finally:
             conn.close()
 

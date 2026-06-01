@@ -168,6 +168,9 @@
           <a class="download-link" href="/api/recommend/export">下载志愿表模板</a>
           <span id="copyStatus"></span>
         </div>
+        <div id="copyFallback" class="copy-fallback hidden">
+          <textarea id="copyFallbackText" readonly aria-label="完整志愿方案文本"></textarea>
+        </div>
 
         <div id="rankNotice" class="notice hidden"></div>
         <div id="filterSummary" class="summary hidden"></div>
@@ -199,8 +202,8 @@
             </section>
             <section class="planner-column wishlist-column">
               <div class="planner-column-title">
-                <h3>右侧 80 志愿表</h3>
-                <span>导出时保留这里的顺序</span>
+                <h3>右侧志愿表</h3>
+                <span>最多 80 个，导出时保留这里的顺序</span>
               </div>
               <div id="wishlistBoard" class="wishlist-board"></div>
             </section>
