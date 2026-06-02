@@ -33,7 +33,9 @@ if errorlevel 1 exit /b 1
 if errorlevel 1 exit /b 1
 
 del /q server.out.log server.err.log 2>nul
-start "gaokao-server" /D "%CD%" /MIN cmd /c ""%CD%\.venv\Scripts\python.exe" -B -m backend.app 1>>"%CD%\server.out.log" 2>>"%CD%\server.err.log""
+type nul > server.out.log
+type nul > server.err.log
+wscript.exe "%CD%\start_server_hidden.vbs"
 
 for /l %%i in (1,1,20) do (
   call :check_health

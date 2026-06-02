@@ -92,6 +92,26 @@ class AppTests(unittest.TestCase):
         self.assertEqual(response.json["profile"]["majorCategories"], [])
         self.assertEqual(response.json["profile"]["majorPreferences"], [])
 
+    def test_recommend_applies_risk_preference_when_no_custom_strategy_is_sent(self):
+        response = self.client.post(
+            "/api/recommend",
+            json={
+                "score": "655",
+                "rank": "7800",
+                "subjects": ["物理", "化学", "生物"],
+                "majorCategories": [],
+                "majorPreferences": [],
+                "riskPreference": "稳妥",
+                "allowPrivate": True,
+                "allowCooperation": True,
+            },
+        )
+
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(response.json["recommendations"]["tierTargets"]["aspire"], 10)
+        self.assertEqual(response.json["recommendations"]["tierTargets"]["stable"], 45)
+        self.assertEqual(response.json["recommendations"]["tierTargets"]["safe"], 25)
+
     def test_sync_downloads_sources_and_updates_reference_data_in_one_click(self):
         known = OFFICIAL_SOURCES[0]
         with patch(
@@ -114,9 +134,20 @@ class AppTests(unittest.TestCase):
         self.assertEqual(response.status_code, 200)
         self.assertGreater(response.json["totalOfficialPrograms"], 0)
         self.assertIn("同步更新", response.json["notice"])
+        self.assertIn("AI 自动整理官方来源", response.json["notice"])
+        self.assertIn("正式填报前", response.json["notice"])
+        self.assertNotIn("人工核验", response.json["notice"])
         self.assertTrue(
             any(source["source_title"] == known["source_title"] for source in response.json["sources"])
         )
+
+    def test_import_notice_uses_official_source_confirmation_wording(self):
+        response = self.client.post("/api/data/import")
+
+        self.assertEqual(response.status_code, 200)
+        self.assertIn("AI 自动整理官方来源", response.json["notice"])
+        self.assertIn("正式填报前", response.json["notice"])
+        self.assertNotIn("人工核验", response.json["notice"])
 
     def test_recommend_uses_imported_official_exam_rows_for_larger_candidate_pool(self):
         known = OFFICIAL_SOURCES[0]
@@ -175,6 +206,9 @@ class AppTests(unittest.TestCase):
         self.assertGreaterEqual(recommendations["totalUnits"], 18)
         self.assertEqual(response.json["dataStats"]["officialExamProgramCount"], 18)
         self.assertIn("官方投档库", response.json["dataNotice"])
+        self.assertIn("AI 已自动整理官方投档线", response.json["dataNotice"])
+        self.assertIn("正式填报前请回到官方来源核对", response.json["dataNotice"])
+        self.assertNotIn("待人工核验", response.json["dataNotice"])
         self.assertTrue(
             all(item["source_type"] == "zhejiang_exam" for item in recommendations["candidatePool"])
         )

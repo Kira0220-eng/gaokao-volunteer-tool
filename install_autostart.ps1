@@ -1,9 +1,14 @@
 $ErrorActionPreference = "Stop"
 
 $projectRoot = Split-Path -Parent $MyInvocation.MyCommand.Path
-$launcher = Join-Path $projectRoot "start_lan_server.cmd"
+$taskName = "GaokaoVolunteerTool"
+$hiddenLauncher = Join-Path $projectRoot "start_local_server_hidden.vbs"
 
-$action = New-ScheduledTaskAction -Execute $launcher -WorkingDirectory $projectRoot
+if (-not (Test-Path $hiddenLauncher)) {
+  throw "Cannot find launcher: $hiddenLauncher"
+}
+
+$action = New-ScheduledTaskAction -Execute "wscript.exe" -Argument "`"$hiddenLauncher`"" -WorkingDirectory $projectRoot
 $logonTrigger = New-ScheduledTaskTrigger -AtLogOn
 $watchdogTrigger = New-ScheduledTaskTrigger `
   -Once `
@@ -17,12 +22,14 @@ $settings = New-ScheduledTaskSettingsSet `
   -DontStopIfGoingOnBatteries
 
 Register-ScheduledTask `
-  -TaskName "GaokaoVolunteerTool" `
+  -TaskName $taskName `
   -Action $action `
   -Trigger @($logonTrigger, $watchdogTrigger) `
   -Settings $settings `
   -Force | Out-Null
 
-Write-Host "Autostart task installed."
-Write-Host "It will start LAN share mode after Windows login and check every 5 minutes."
+Start-ScheduledTask -TaskName $taskName
+
+Write-Host "Autostart task installed and started."
+Write-Host "It will keep the local server available after Windows login and check every 5 minutes."
 Write-Host "Local URL: http://127.0.0.1:5000"

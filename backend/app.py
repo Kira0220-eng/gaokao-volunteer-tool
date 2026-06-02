@@ -12,11 +12,11 @@ from backend.data_store import DataStore
 from backend.official_admissions import import_zhejiang_exam_excels
 from backend.official_sync import download_official_sources
 from backend.profile import normalize_profile
-from backend.recommender import recommend_choices
+from backend.recommender import recommend_choices, strategy_for_risk_preference
 from backend.wishlist import annotated_to_csv, annotate_wishlist, parse_wishlist_csv
 
 
-DISCLAIMER = "本工具只做浙江普通类志愿参考和官方来源核验辅助，不承诺录取，不替代浙江省正式填报系统。每条结果都必须回到官方来源复核后再用于填报。"
+DISCLAIMER = "本工具只做浙江普通类志愿参考和官方来源核对辅助，不承诺录取，不替代浙江省正式填报系统。正式填报前请回到官方来源核对后再使用。"
 
 
 def server_config_from_env() -> dict[str, Any]:
@@ -44,8 +44,8 @@ def create_app(db_path: str | Path = "data/admissions.db") -> Flask:
         return (
             f"当前官方投档库 {stats['officialExamProgramCount']} 条；"
             f"高校官网补充 {stats['schoolOfficialSupplementCount']} 条；"
-            f"待人工核验 {stats['pendingReviewProgramCount']} 条。"
-            "正式填报前必须回到每条结果的官方来源复核。"
+            f"AI 已自动整理官方投档线，可先用于筛选、排序和参考。"
+            "正式填报前请回到官方来源核对。"
         )
 
     @app.get("/")
@@ -85,7 +85,7 @@ def create_app(db_path: str | Path = "data/admissions.db") -> Flask:
             recommendations = recommend_choices(
                 store.list_recommendation_programs(),
                 profile,
-                strategy_config=payload.get("strategy"),
+                strategy_config=payload.get("strategy") or strategy_for_risk_preference(payload.get("riskPreference")),
             )
         except ValueError as exc:
             return jsonify({"error": str(exc), "disclaimer": DISCLAIMER}), 400
@@ -126,7 +126,7 @@ def create_app(db_path: str | Path = "data/admissions.db") -> Flask:
                 "importedCount": max(after - before, 0),
                 "totalOfficialPrograms": after,
                 "dataStats": stats,
-                "notice": "已下载/刷新官方来源，并同步更新可用参考数据；不同文件格式仍需人工核验字段。",
+                "notice": "已下载/刷新官方来源，并同步更新可用参考数据；AI 自动整理官方来源，可以先用于筛选、排序和参考，正式填报前请回到官方来源核对。",
             }
         )
 
@@ -141,7 +141,7 @@ def create_app(db_path: str | Path = "data/admissions.db") -> Flask:
                 "importedCount": max(after - before, 0),
                 "totalOfficialPrograms": after,
                 "sources": store.list_sources(),
-                "notice": "已导入官方公开来源参考数据；所有字段仍标记为需人工核验，AI 不参与编造。",
+                "notice": "已导入官方公开来源参考数据，并由 AI 自动整理官方来源；可以先用于筛选、排序和参考，正式填报前请回到官方来源核对。",
             }
         )
 

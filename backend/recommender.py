@@ -16,6 +16,12 @@ TIER_LIMITS = {
 }
 TARGET_UNITS = sum(TIER_LIMITS.values())
 
+RISK_PREFERENCE_TARGETS = {
+    "均衡": {"aspire": 20, "stable": 40, "safe": 20},
+    "稳妥": {"aspire": 10, "stable": 45, "safe": 25},
+    "冲刺": {"aspire": 30, "stable": 40, "safe": 10},
+}
+
 TIER_LABELS = {
     "aspire": "冲刺",
     "stable": "稳妥",
@@ -67,33 +73,89 @@ def _bool_value(value: Any, default: bool = True) -> bool:
     return str(value).strip().lower() in {"1", "true", "yes", "y", "是", "允许", "on"}
 
 
+def _distribute_slots(total: int, count: int) -> list[int]:
+    if count <= 0:
+        return []
+    base = total // count
+    remainder = total % count
+    return [base + (1 if index < remainder else 0) for index in range(count)]
+
+
+def strategy_for_risk_preference(risk_preference: Any) -> dict[str, Any]:
+    targets = RISK_PREFERENCE_TARGETS.get(_text(risk_preference), RISK_PREFERENCE_TARGETS["均衡"])
+    distributions = {
+        tier: _distribute_slots(target, len([band for band in DEFAULT_STRATEGY_BANDS if band["tier"] == tier]))
+        for tier, target in targets.items()
+    }
+    seen = {tier: 0 for tier in targets}
+    bands = []
+    for band in DEFAULT_STRATEGY_BANDS:
+        tier = band["tier"]
+        tier_index = seen[tier]
+        target_slots = distributions[tier][tier_index]
+        seen[tier] = tier_index + 1
+        bands.append(
+            {
+                **band,
+                "targetSlots": target_slots,
+                "candidateSlots": target_slots * 2,
+            }
+        )
+    return {"mode": "recommended", "bands": bands}
+
+
 def _score_band_label(min_gap: int, max_gap: int) -> str:
     if min_gap >= 0 and max_gap >= 0:
         return f"+{min_gap}~+{max_gap}"
+    if min_gap < 0 and max_gap > 0:
+        return f"{min_gap}~+{max_gap}"
     return f"-{abs(max_gap)}~-{abs(min_gap)}"
+
+
+def _score_band_display_label(min_gap: int, max_gap: int) -> str:
+    if min_gap >= 0 and max_gap >= 0:
+        return f"高{min_gap}~{max_gap}分"
+    if min_gap <= 0 and max_gap <= 0:
+        return f"低{abs(max_gap)}~{abs(min_gap)}分"
+    return f"{min_gap}~+{max_gap}分"
+
+
+def _score_ranges_overlap(first: dict[str, Any], second: dict[str, Any]) -> bool:
+    return int(first["minGap"]) < int(second["maxGap"]) and int(second["minGap"]) < int(first["maxGap"])
 
 
 def _normalize_strategy(strategy_config: dict[str, Any] | None = None) -> dict[str, Any]:
     raw_bands = (strategy_config or {}).get("bands") or DEFAULT_STRATEGY_BANDS
     bands = []
-    for raw in raw_bands:
+    for index, raw in enumerate(raw_bands, start=1):
+        min_gap = int(raw.get("minGap"))
+        max_gap = int(raw.get("maxGap"))
+        if min_gap > max_gap:
+            raise ValueError("策略分数段的最低分差不能大于最高分差。")
         band = {
-            "id": _text(raw.get("id")),
+            "id": _text(raw.get("id")) or f"custom_{index}",
             "tier": _text(raw.get("tier")),
             "label": _text(raw.get("label")) or _text(raw.get("scoreBand")),
             "scoreBand": _text(raw.get("scoreBand")),
-            "minGap": int(raw.get("minGap")),
-            "maxGap": int(raw.get("maxGap")),
+            "minGap": min_gap,
+            "maxGap": max_gap,
             "targetSlots": int(raw.get("targetSlots")),
             "candidateSlots": int(raw.get("candidateSlots")),
         }
         if not band["scoreBand"]:
             band["scoreBand"] = _score_band_label(band["minGap"], band["maxGap"])
+        if not band["label"]:
+            band["label"] = _score_band_display_label(band["minGap"], band["maxGap"])
         if band["tier"] not in TIER_LABELS:
             raise ValueError("策略分组只能是冲刺、稳妥或保底。")
         if band["targetSlots"] < 0 or band["candidateSlots"] < 0:
             raise ValueError("策略数量不能小于0。")
         bands.append(band)
+
+    sorted_bands = sorted(bands, key=lambda item: (int(item["minGap"]), int(item["maxGap"]), item["id"]))
+    for first, second in zip(sorted_bands, sorted_bands[1:]):
+        if _score_ranges_overlap(first, second):
+            raise ValueError("策略分数段不能重叠，请调整后再生成。")
 
     target_units = sum(band["targetSlots"] for band in bands)
     if target_units != 80:
@@ -172,11 +234,11 @@ def _match_info(program: dict[str, Any], provinces: list[str], categories: list[
 
 def _source_evidence(program: dict[str, Any]) -> dict[str, Any]:
     return {
-        "title": program.get("source_title") or program.get("source") or "官方公开来源待核验",
+        "title": program.get("source_title") or program.get("source") or "官方公开来源",
         "url": program.get("source_url") or "",
         "file": program.get("source_file") or "",
         "status": program.get("source_status") or "unverified",
-        "excerpt": program.get("source_excerpt") or "请回到官方来源逐条核验。",
+        "excerpt": program.get("source_excerpt") or "请回到官方来源核对年份、批次、选科要求和专业备注。",
     }
 
 
@@ -203,7 +265,7 @@ def _risk_flags(tier: str, program: dict[str, Any]) -> list[str]:
     flags = ["需核验官方来源是否为最新年份和对应批次"]
     required = _text(program.get("required_subjects"))
     if required == "待核验":
-        flags.append("选科要求待高校官网或选考要求表继续核验")
+        flags.append("选科要求请以高校官网或选考要求表为准")
     elif required and required != "不限":
         flags.append(f"必须满足选考科目：{required.replace(',', '+')}")
     if tier == "aspire":
@@ -213,7 +275,7 @@ def _risk_flags(tier: str, program: dict[str, Any]) -> list[str]:
     if program.get("school_type") == "民办":
         flags.append("民办院校需确认学费和家庭预算")
     if program.get("source_status") != "official_verified":
-        flags.append("当前字段标记为待人工核验")
+        flags.append("正式填报前请回到官方来源核对年份、批次、选科和专业备注")
     return flags
 
 
@@ -400,6 +462,16 @@ def _strategy_sort_key(item: dict[str, Any]) -> tuple[Any, ...]:
     )
 
 
+def _wishlist_display_sort_key(item: dict[str, Any]) -> tuple[Any, ...]:
+    return (
+        -int(item.get("min_score") or 0),
+        int(item.get("min_rank") or 999999999),
+        MATCH_PRIORITY.get(item.get("matchLevel"), 9),
+        item.get("university") or "",
+        item.get("major") or "",
+    )
+
+
 def _build_candidate_pool(
     candidates: list[dict[str, Any]],
     profile: dict[str, Any],
@@ -512,6 +584,7 @@ def _default_wishlist_from_pool(candidate_pool: list[dict[str, Any]], strategy: 
             if tier_count >= target:
                 break
 
+    wishlist.sort(key=_wishlist_display_sort_key)
     for index, item in enumerate(wishlist, start=1):
         item["fillRank"] = index
     return wishlist

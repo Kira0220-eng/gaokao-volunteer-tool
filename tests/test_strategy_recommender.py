@@ -1,7 +1,7 @@
 import unittest
 
 from backend.data_store import OFFICIAL_REFERENCE_PROGRAMS
-from backend.recommender import recommend_choices
+from backend.recommender import recommend_choices, strategy_for_risk_preference
 
 
 PHYSICS = "\u7269\u7406"
@@ -89,6 +89,35 @@ def _same_tier_stable_programs(user_score: int = 655) -> list[dict]:
     ]
 
 
+def _programs_with_missing_aspire_bands(user_score: int = 634) -> list[dict]:
+    rows = []
+    index = 1
+    for offset in range(20):
+        rows.append(_program(f"\u51b2\u523a\u5927\u5b66{offset}", CS_MAJOR, user_score + 19, 3000 + offset, index))
+        index += 1
+    for offset in range(40):
+        rows.append(_program(f"\u7a33\u59a5\u5927\u5b66{offset}", AI_MAJOR, user_score - 4, 9000 + offset, index))
+        index += 1
+    for offset in range(20):
+        rows.append(_program(f"\u4fdd\u5e95\u5927\u5b66{offset}", SOFTWARE_MAJOR, user_score - 31, 15000 + offset, index))
+        index += 1
+    return rows
+
+
+def _custom_strategy_with_aspire_shortage() -> dict:
+    return {
+        "mode": "custom",
+        "bands": [
+            {"id": "aspire_15_20", "tier": "aspire", "minGap": 15, "maxGap": 20, "targetSlots": 5, "candidateSlots": 20},
+            {"id": "aspire_10_15", "tier": "aspire", "minGap": 10, "maxGap": 15, "targetSlots": 5, "candidateSlots": 0},
+            {"id": "aspire_5_10", "tier": "aspire", "minGap": 5, "maxGap": 10, "targetSlots": 5, "candidateSlots": 0},
+            {"id": "aspire_0_5", "tier": "aspire", "minGap": 0, "maxGap": 5, "targetSlots": 5, "candidateSlots": 0},
+            {"id": "stable_0_5", "tier": "stable", "minGap": -5, "maxGap": 0, "targetSlots": 40, "candidateSlots": 40},
+            {"id": "safe_30_35", "tier": "safe", "minGap": -35, "maxGap": -30, "targetSlots": 20, "candidateSlots": 20},
+        ],
+    }
+
+
 class StrategyRecommenderTests(unittest.TestCase):
     def _profile(self, score: int = 655) -> dict:
         return {
@@ -112,6 +141,28 @@ class StrategyRecommenderTests(unittest.TestCase):
         self.assertEqual(len(result["aspire"]), 20)
         self.assertEqual(len(result["stable"]), 40)
         self.assertEqual(len(result["safe"]), 20)
+
+    def test_risk_preference_strategies_have_expected_tier_targets(self):
+        expected = {
+            "均衡": {"aspire": 20, "stable": 40, "safe": 20},
+            "稳妥": {"aspire": 10, "stable": 45, "safe": 25},
+            "冲刺": {"aspire": 30, "stable": 40, "safe": 10},
+        }
+
+        for preference, tier_targets in expected.items():
+            with self.subTest(preference=preference):
+                strategy = strategy_for_risk_preference(preference)
+                actual = {
+                    tier: sum(band["targetSlots"] for band in strategy["bands"] if band["tier"] == tier)
+                    for tier in ["aspire", "stable", "safe"]
+                }
+
+                self.assertEqual(actual, tier_targets)
+                self.assertEqual(sum(actual.values()), 80)
+                self.assertEqual(
+                    sum(band["candidateSlots"] for band in strategy["bands"]),
+                    160,
+                )
 
     def test_default_score_bands_classify_programs_by_score_gap(self):
         result = recommend_choices(_enough_computer_programs(), self._profile())
@@ -181,6 +232,56 @@ class StrategyRecommenderTests(unittest.TestCase):
         self.assertTrue(any(item["bandId"] == "stable_0_5" for item in stable_pool))
         self.assertTrue(any(shortage["bandId"] == "stable_5_10" for shortage in result["strategy"]["shortages"]))
         self.assertTrue(any(shortage["bandId"] == "stable_10_15" for shortage in result["strategy"]["shortages"]))
+
+    def test_default_wishlist_final_order_is_score_desc_even_when_shortage_fill_adds_aspire_items(self):
+        result = recommend_choices(
+            _programs_with_missing_aspire_bands(),
+            self._profile(score=634),
+            strategy_config=_custom_strategy_with_aspire_shortage(),
+        )
+
+        scores = [int(item["min_score"]) for item in result["defaultWishlist"]]
+        self.assertEqual(len(scores), 80)
+        self.assertEqual(scores, sorted(scores, reverse=True))
+        self.assertGreaterEqual(scores[-1], 603)
+
+    def test_custom_strategy_accepts_generated_band_ids_and_labels_ranges(self):
+        strategy = {
+            "mode": "custom",
+            "bands": [
+                {"id": "custom_1", "tier": "aspire", "minGap": 20, "maxGap": 25, "targetSlots": 20, "candidateSlots": 100},
+                {"id": "custom_2", "tier": "stable", "minGap": -5, "maxGap": 0, "targetSlots": 40, "candidateSlots": 200},
+                {"id": "custom_3", "tier": "safe", "minGap": -35, "maxGap": -20, "targetSlots": 20, "candidateSlots": 100},
+            ],
+        }
+
+        result = recommend_choices(_enough_computer_programs(), self._profile(), strategy_config=strategy)
+
+        by_id = {band["id"]: band for band in result["strategy"]["bands"]}
+        self.assertEqual(by_id["custom_1"]["scoreBand"], "+20~+25")
+        self.assertEqual(by_id["custom_1"]["label"], "高20~25分")
+        self.assertEqual(result["strategy"]["targetUnits"], 80)
+        self.assertEqual(result["strategy"]["candidateUnits"], 400)
+
+    def test_custom_strategy_rejects_overlapping_or_reversed_score_ranges(self):
+        overlapping = {
+            "mode": "custom",
+            "bands": [
+                {"id": "custom_1", "tier": "aspire", "minGap": 10, "maxGap": 20, "targetSlots": 40, "candidateSlots": 40},
+                {"id": "custom_2", "tier": "stable", "minGap": 15, "maxGap": 25, "targetSlots": 40, "candidateSlots": 40},
+            ],
+        }
+        reversed_range = {
+            "mode": "custom",
+            "bands": [
+                {"id": "custom_1", "tier": "aspire", "minGap": 20, "maxGap": 10, "targetSlots": 80, "candidateSlots": 80},
+            ],
+        }
+
+        with self.assertRaisesRegex(ValueError, "不能重叠"):
+            recommend_choices(_enough_computer_programs(), self._profile(), strategy_config=overlapping)
+        with self.assertRaisesRegex(ValueError, "最低分差不能大于最高分差"):
+            recommend_choices(_enough_computer_programs(), self._profile(), strategy_config=reversed_range)
 
 
 if __name__ == "__main__":

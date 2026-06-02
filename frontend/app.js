@@ -23,6 +23,7 @@ const provinceChips = document.querySelector("#provinceChips");
 const categoryChips = document.querySelector("#categoryChips");
 const majorChips = document.querySelector("#majorChips");
 const subjectCount = document.querySelector("#subjectCount");
+const categoryCount = document.querySelector("#categoryCount");
 const majorCount = document.querySelector("#majorCount");
 const provinceSearch = document.querySelector("#provinceSearch");
 const majorSearch = document.querySelector("#majorSearch");
@@ -31,6 +32,10 @@ const annotateWishlistButton = document.querySelector("#annotateWishlistButton")
 const wishlistStatus = document.querySelector("#wishlistStatus");
 const strategyModeRecommended = document.querySelector("#strategyModeRecommended");
 const strategyModeCustom = document.querySelector("#strategyModeCustom");
+const riskPreference = document.querySelector("#riskPreference");
+const candidateMultiplier = document.querySelector("#candidateMultiplier");
+const applyCandidateMultiplierButton = document.querySelector("#applyCandidateMultiplierButton");
+const addStrategyBandButton = document.querySelector("#addStrategyBandButton");
 const strategyBandsBody = document.querySelector("#strategyBandsBody");
 const strategyTotalStatus = document.querySelector("#strategyTotalStatus");
 const resetStrategyButton = document.querySelector("#resetStrategyButton");
@@ -41,6 +46,17 @@ const wishlistCount = document.querySelector("#wishlistCount");
 const wishlistActionStatus = document.querySelector("#wishlistActionStatus");
 const fillDefaultWishlistButton = document.querySelector("#fillDefaultWishlistButton");
 const clearWishlistButton = document.querySelector("#clearWishlistButton");
+const mainLayout = document.querySelector("#mainLayout");
+const formPanel = document.querySelector(".form-panel");
+const layoutResizer = document.querySelector("#layoutResizer");
+const dataReviewModal = document.querySelector("#dataReviewModal");
+const dataReviewModalText = document.querySelector("#dataReviewModalText");
+const reviewModalSourceButton = document.querySelector("#reviewModalSourceButton");
+const reviewModalCloseButtons = document.querySelectorAll("[data-review-close]");
+const appAlertModal = document.querySelector("#appAlertModal");
+const appAlertTitle = document.querySelector("#appAlertTitle");
+const appAlertText = document.querySelector("#appAlertText");
+const appAlertCloseButtons = document.querySelectorAll("[data-alert-close]");
 
 const defaultStrategyBands = [
   { id: "aspire_15_20", tier: "aspire", label: "高15~20分", scoreBand: "+15~+20", minGap: 15, maxGap: 20, targetSlots: 5, candidateSlots: 10 },
@@ -55,6 +71,19 @@ const defaultStrategyBands = [
   { id: "safe_25_30", tier: "safe", label: "低25~30分", scoreBand: "-25~-30", minGap: -30, maxGap: -25, targetSlots: 5, candidateSlots: 10 },
   { id: "safe_30_35", tier: "safe", label: "低30~35分", scoreBand: "-30~-35", minGap: -35, maxGap: -30, targetSlots: 5, candidateSlots: 10 },
 ];
+
+const recommendedStrategyTargetTotals = {
+  "均衡": { aspire: 20, stable: 40, safe: 20 },
+  "稳妥": { aspire: 10, stable: 45, safe: 25 },
+  "冲刺": { aspire: 30, stable: 40, safe: 10 },
+};
+
+const recommendedStrategyBandsByRisk = Object.fromEntries(
+  Object.entries(recommendedStrategyTargetTotals).map(([preference, targets]) => [
+    preference,
+    buildRecommendedStrategyBands(targets),
+  ]),
+);
 
 const tierMeta = {
   aspire: { title: "冲刺", fullTitle: "冲刺志愿", tag: "冲", className: "aspire" },
@@ -75,7 +104,8 @@ const state = {
   majors: [],
   strategy: {
     mode: "recommended",
-    bands: cloneBands(defaultStrategyBands),
+    bands: cloneBands(recommendedStrategyBandsByRisk["均衡"]),
+    candidateMultiplier: 2,
   },
   candidatePool: [],
   defaultWishlist: [],
@@ -90,9 +120,184 @@ const state = {
 };
 
 let latestResult = null;
+let dataReviewWarningShown = false;
+let resizePointerId = null;
+let resizeStartX = 0;
+let resizeStartWidth = 0;
+
+function setLayoutMode(mode) {
+  if (!mainLayout) return;
+  mainLayout.classList.toggle("layout-editing", mode === "editing");
+  mainLayout.classList.toggle("layout-generated", mode === "generated");
+  mainLayout.style.removeProperty("--form-column-width");
+}
+
+function clampFormColumnWidth(width) {
+  if (!mainLayout) return width;
+  const layoutWidth = mainLayout.getBoundingClientRect().width;
+  const maxWidth = Math.max(360, layoutWidth - 420);
+  return Math.min(Math.max(320, width), maxWidth);
+}
+
+function currentFormColumnWidth() {
+  return formPanel?.getBoundingClientRect().width || 430;
+}
+
+function setManualFormColumnWidth(width) {
+  if (!mainLayout) return;
+  mainLayout.style.setProperty("--form-column-width", `${clampFormColumnWidth(width)}px`);
+}
+
+function hideDataReviewWarning() {
+  dataReviewModal?.classList.add("hidden");
+}
+
+function hideAppAlert() {
+  appAlertModal?.classList.add("hidden");
+}
+
+function showAppAlert(message, title = "请先处理这个问题") {
+  if (!appAlertModal) return;
+  appAlertTitle.textContent = title;
+  appAlertText.textContent = message;
+  appAlertModal.classList.remove("hidden");
+}
+
+function showDataReviewWarning(officialCount, pendingCount, force = false) {
+  const pending = Number(pendingCount || 0);
+  if (!dataReviewModal || pending <= 0) return;
+  if (dataReviewWarningShown && !force) return;
+  const official = Number(officialCount || 0);
+  dataReviewModalText.textContent = `AI 已自动整理官方投档线 ${official} 条，可以先用于筛选、排序和参考。正式填报前，请你回到官方来源再核对一遍。`;
+  dataReviewModal.classList.remove("hidden");
+  dataReviewWarningShown = true;
+}
 
 function cloneBands(bands) {
   return bands.map((band) => ({ ...band }));
+}
+
+function distributeSlots(total, count) {
+  if (!count) return [];
+  const base = Math.floor(total / count);
+  const remainder = total % count;
+  return Array.from({ length: count }, (_, index) => base + (index < remainder ? 1 : 0));
+}
+
+function buildRecommendedStrategyBands(targets) {
+  const distributions = {};
+  Object.keys(targets).forEach((tier) => {
+    const tierCount = defaultStrategyBands.filter((band) => band.tier === tier).length;
+    distributions[tier] = distributeSlots(targets[tier], tierCount);
+  });
+  const seen = { aspire: 0, stable: 0, safe: 0 };
+  return defaultStrategyBands.map((band) => {
+    const tierIndex = seen[band.tier] || 0;
+    const targetSlots = distributions[band.tier][tierIndex] || 0;
+    seen[band.tier] = tierIndex + 1;
+    return {
+      ...band,
+      targetSlots,
+      candidateSlots: targetSlots * 2,
+    };
+  });
+}
+
+function recommendedBandsForCurrentRisk() {
+  return recommendedStrategyBandsByRisk[riskPreference?.value] || recommendedStrategyBandsByRisk["均衡"];
+}
+
+function applyRecommendedStrategyFromRisk() {
+  if (state.strategy.mode !== "recommended") return;
+  state.strategy.candidateMultiplier = 2;
+  state.strategy.bands = cloneBands(recommendedBandsForCurrentRisk());
+  renderStrategySettings();
+}
+
+function hasGapValue(value) {
+  return String(value ?? "").trim() !== "";
+}
+
+function normalizeBlankStrategyBand(band = {}) {
+  return {
+    id: band.id || `custom_${Date.now()}`,
+    tier: "",
+    minGap: "",
+    maxGap: "",
+    label: "",
+    scoreBand: "",
+    targetSlots: 0,
+    candidateSlots: 0,
+  };
+}
+
+function isBlankStrategyBand(band) {
+  return (
+    !band.tier &&
+    !hasGapValue(band.minGap) &&
+    !hasGapValue(band.maxGap) &&
+    Number(band.targetSlots || 0) === 0 &&
+    Number(band.candidateSlots || 0) === 0
+  );
+}
+
+function inferTierFromRange(minGapValue, maxGapValue) {
+  if (!hasGapValue(minGapValue) || !hasGapValue(maxGapValue)) return "";
+  const minGap = Number(minGapValue);
+  const maxGap = Number(maxGapValue);
+  if (Number.isNaN(minGap) || Number.isNaN(maxGap) || minGap > maxGap) return "";
+  if (minGap >= 0 && maxGap > 0) return "aspire";
+  if (minGap >= -20 && maxGap <= 0) return "stable";
+  if (maxGap < -20) return "safe";
+  return "cross";
+}
+
+function shouldWarnCrossRange(band) {
+  return inferTierFromRange(band.minGap, band.maxGap) === "cross";
+}
+
+function formatGap(value) {
+  if (!hasGapValue(value)) return "";
+  const number = Number(value || 0);
+  if (number > 0) return `+${number}`;
+  return String(number);
+}
+
+function formatScoreBand(minGap, maxGap) {
+  if (!hasGapValue(minGap) || !hasGapValue(maxGap)) return "待填写";
+  const min = Number(minGap);
+  const max = Number(maxGap);
+  if (min >= 0 && max >= 0) return `+${min}~+${max}`;
+  if (min < 0 && max <= 0) return `-${Math.abs(max)}~-${Math.abs(min)}`;
+  return `${formatGap(min)}~${formatGap(max)}`;
+}
+
+function formatBandLabel(band) {
+  if (!hasGapValue(band.minGap) || !hasGapValue(band.maxGap)) return "待填写";
+  const min = Number(band.minGap);
+  const max = Number(band.maxGap);
+  if (min >= 0 && max >= 0) return `高${min}~${max}分`;
+  if (min <= 0 && max <= 0) return `低${Math.abs(max)}~${Math.abs(min)}分`;
+  return `${formatGap(min)}~${formatGap(max)}分`;
+}
+
+function normalizeStrategyBand(band, index) {
+  if (isBlankStrategyBand(band)) return normalizeBlankStrategyBand(band);
+  const minGap = hasGapValue(band.minGap) ? Number(band.minGap) : "";
+  const maxGap = hasGapValue(band.maxGap) ? Number(band.maxGap) : "";
+  const inferredTier = inferTierFromRange(minGap, maxGap);
+  const tier = tierMeta[band.tier] ? band.tier : tierMeta[inferredTier] ? inferredTier : "";
+  return {
+    ...band,
+    id: band.id || `custom_${index + 1}`,
+    tier,
+    minGap,
+    maxGap,
+    label: formatBandLabel({ minGap, maxGap }),
+    scoreBand: formatScoreBand(minGap, maxGap),
+    targetSlots: Math.max(0, Number(band.targetSlots || 0)),
+    candidateSlots: Math.max(0, Number(band.candidateSlots || 0)),
+  };
 }
 
 function escapeHtml(value) {
@@ -110,6 +315,13 @@ function escapeCsv(value) {
   return `"${text.replaceAll('"', '""')}"`;
 }
 
+function displayRequiredSubjects(value) {
+  const text = String(value || "").trim();
+  if (!text) return "不限";
+  if (text === ["待", "核验"].join("")) return "请以官方来源为准";
+  return text;
+}
+
 function tierKeyForItem(item) {
   if (tierMeta[item.tier]) return item.tier;
   if (tierMeta[item.tierKey]) return item.tierKey;
@@ -123,6 +335,17 @@ function candidateKey(item) {
 function isInWishlist(item) {
   const key = candidateKey(item);
   return state.wishlist.some((row) => candidateKey(row) === key);
+}
+
+function findWishlistInsertIndexByScore(item) {
+  const score = Number(item.min_score || 0);
+  let insertIndex = 0;
+  state.wishlist.forEach((row, index) => {
+    if (Number(row.min_score || 0) >= score) {
+      insertIndex = index + 1;
+    }
+  });
+  return insertIndex;
 }
 
 function updateWishlistRanks() {
@@ -158,7 +381,11 @@ function renderSubjects() {
   state.options.subjects.forEach((subject) => {
     renderChip(subjectChips, subject, state.subjects.includes(subject), () => {
       const ok = toggleValue(state.subjects, subject, 3);
-      if (!ok) formMessage.textContent = "选科必须正好选择 3 门。";
+      if (!ok) {
+        const message = "选科必须正好选择 3 门。";
+        formMessage.textContent = message;
+        showAppAlert(message);
+      }
       renderSubjects();
     });
   });
@@ -187,6 +414,7 @@ function renderCategories() {
       renderMajors();
     });
   });
+  categoryCount.textContent = `已选 ${state.categories.length} 个，不选表示不限`;
 }
 
 function selectedMajorOptions() {
@@ -217,22 +445,48 @@ function updateStrategyTotals() {
   strategyTotalStatus.classList.toggle("invalid", targetTotal !== 80);
 }
 
+function tierOptions(selectedTier) {
+  const options = ['<option value="">自动判断</option>'];
+  options.push(...Object.entries(tierMeta)
+    .map(([key, meta]) => `<option value="${key}" ${key === selectedTier ? "selected" : ""}>${meta.title}</option>`)
+  );
+  return options.join("");
+}
+
 function renderStrategySettings() {
   const customMode = state.strategy.mode === "custom";
   strategyModeRecommended.checked = !customMode;
   strategyModeCustom.checked = customMode;
+  candidateMultiplier.value = state.strategy.candidateMultiplier;
+  candidateMultiplier.disabled = !customMode;
+  applyCandidateMultiplierButton.disabled = !customMode;
+  addStrategyBandButton.disabled = !customMode;
+  state.strategy.bands = state.strategy.bands.map((band, index) => normalizeStrategyBand(band, index));
   strategyBandsBody.innerHTML = state.strategy.bands
     .map((band, index) => {
-      const meta = tierMeta[band.tier];
+      const meta = tierMeta[band.tier] || { title: "待填写", tag: "-", className: "neutral" };
       return `
         <tr>
-          <td><span class="tag ${meta.className}">${meta.tag}</span>${escapeHtml(meta.title)}</td>
-          <td>${escapeHtml(band.label || band.scoreBand)}</td>
+          <td>
+            <select class="strategy-tier-select" data-index="${index}" data-field="tier" ${customMode ? "" : "disabled"}>
+              ${tierOptions(band.tier)}
+            </select>
+          </td>
+          <td>
+            <input class="strategy-number" data-index="${index}" data-field="minGap" type="number" min="-80" max="80" value="${escapeHtml(band.minGap)}" ${customMode ? "" : "disabled"} />
+          </td>
+          <td>
+            <input class="strategy-number" data-index="${index}" data-field="maxGap" type="number" min="-80" max="80" value="${escapeHtml(band.maxGap)}" ${customMode ? "" : "disabled"} />
+          </td>
+          <td><span class="tag ${meta.className}">${meta.tag}</span>${escapeHtml(formatBandLabel(band))}<small>${escapeHtml(formatScoreBand(band.minGap, band.maxGap))}</small></td>
           <td>
             <input class="strategy-number" data-index="${index}" data-field="targetSlots" type="number" min="0" max="80" value="${escapeHtml(band.targetSlots)}" ${customMode ? "" : "disabled"} />
           </td>
           <td>
-            <input class="strategy-number" data-index="${index}" data-field="candidateSlots" type="number" min="0" max="200" value="${escapeHtml(band.candidateSlots)}" ${customMode ? "" : "disabled"} />
+            <input class="strategy-number" data-index="${index}" data-field="candidateSlots" type="number" min="0" max="500" value="${escapeHtml(band.candidateSlots)}" ${customMode ? "" : "disabled"} />
+          </td>
+          <td>
+            <button class="secondary compact-action remove-strategy-band" type="button" data-index="${index}" ${customMode && state.strategy.bands.length > 1 ? "" : "disabled"}>删除</button>
           </td>
         </tr>
       `;
@@ -242,25 +496,78 @@ function renderStrategySettings() {
     input.addEventListener("input", () => {
       const index = Number(input.dataset.index);
       const field = input.dataset.field;
-      state.strategy.bands[index][field] = Math.max(0, Number(input.value || 0));
+      const rawValue = input.value.trim();
+      if (["targetSlots", "candidateSlots"].includes(field)) {
+        state.strategy.bands[index][field] = Math.max(0, Number(rawValue || 0));
+      } else {
+        state.strategy.bands[index][field] = rawValue === "" ? "" : Number(rawValue);
+      }
       updateStrategyTotals();
+    });
+    input.addEventListener("change", () => {
+      const index = Number(input.dataset.index);
+      state.strategy.bands[index] = normalizeStrategyBand(state.strategy.bands[index], index);
+      if (shouldWarnCrossRange(state.strategy.bands[index])) {
+        showAppAlert("这个分段跨了冲、稳、保区间，请拆成两段后再填写。比如 -10 到 +5，可以拆成 -10 到 0 和 1 到 +5。");
+      }
+      renderStrategySettings();
+    });
+  });
+  strategyBandsBody.querySelectorAll(".strategy-tier-select").forEach((select) => {
+    select.addEventListener("change", () => {
+      state.strategy.bands[Number(select.dataset.index)].tier = select.value;
+      renderStrategySettings();
+    });
+  });
+  strategyBandsBody.querySelectorAll(".remove-strategy-band").forEach((button) => {
+    button.addEventListener("click", () => {
+      state.strategy.bands.splice(Number(button.dataset.index), 1);
+      renderStrategySettings();
     });
   });
   updateStrategyTotals();
 }
 
+function strategyRangesOverlap(first, second) {
+  return Number(first.minGap) < Number(second.maxGap) && Number(second.minGap) < Number(first.maxGap);
+}
+
+function validateStrategyBands(bands) {
+  bands.forEach((band) => {
+    if (!tierMeta[band.tier]) {
+      throw new Error("这个分段跨了冲、稳、保区间，请拆成两段后再生成。");
+    }
+    if (Number(band.minGap) > Number(band.maxGap)) {
+      throw new Error("自定义策略的最低分差不能大于最高分差。");
+    }
+    if (Number(band.targetSlots) < 0 || Number(band.candidateSlots) < 0) {
+      throw new Error("自定义策略的数量不能小于0。");
+    }
+  });
+  const sorted = [...bands].sort((a, b) => Number(a.minGap) - Number(b.minGap) || Number(a.maxGap) - Number(b.maxGap));
+  for (let index = 1; index < sorted.length; index += 1) {
+    if (strategyRangesOverlap(sorted[index - 1], sorted[index])) {
+      throw new Error("自定义策略的分数段不能重叠。");
+    }
+  }
+}
+
 function buildStrategyPayload() {
-  const targetTotal = state.strategy.bands.reduce((sum, band) => sum + Number(band.targetSlots || 0), 0);
+  const filledBands = state.strategy.bands
+    .filter((band) => !isBlankStrategyBand(band))
+    .map((band, index) => normalizeStrategyBand(band, index));
+  const targetTotal = filledBands.reduce((sum, band) => sum + Number(band.targetSlots || 0), 0);
   if (targetTotal !== 80) {
     throw new Error("自定义策略的正式志愿总数必须等于 80。");
   }
+  validateStrategyBands(filledBands);
   return {
     mode: state.strategy.mode,
-    bands: state.strategy.bands.map((band) => ({
+    bands: filledBands.map((band) => ({
       id: band.id,
       tier: band.tier,
-      label: band.label,
-      scoreBand: band.scoreBand,
+      label: formatBandLabel(band),
+      scoreBand: formatScoreBand(band.minGap, band.maxGap),
       minGap: Number(band.minGap),
       maxGap: Number(band.maxGap),
       targetSlots: Number(band.targetSlots || 0),
@@ -283,9 +590,7 @@ function formToPayload() {
     allowPrivate: data.get("allowPrivate") === "on",
     allowCooperation: data.get("allowCooperation") === "on",
   };
-  if (state.strategy.mode === "custom") {
-    payload.strategy = buildStrategyPayload();
-  }
+  payload.strategy = buildStrategyPayload();
   return payload;
 }
 
@@ -472,13 +777,13 @@ function renderWishlist() {
       event.preventDefault();
       event.stopPropagation();
       row.classList.remove("drop-target");
-      const targetIndex = Number(row.dataset.index);
       const sourceIndex = event.dataTransfer.getData("wishlist-index");
       const candidate = event.dataTransfer.getData("candidate-key");
+      const targetIndex = Number(row.dataset.index);
       if (sourceIndex !== "") moveWishlistItem(Number(sourceIndex), targetIndex);
       if (candidate) {
         const item = state.candidatePool.find((rowItem) => candidateKey(rowItem) === candidate);
-        if (item) addToWishlist(item, targetIndex);
+        if (item) addToWishlist(item);
       }
     });
   });
@@ -507,22 +812,22 @@ function setWishlist(items) {
   updateWishlistRanks();
 }
 
-function addToWishlist(item, insertIndex = null) {
+function addToWishlist(item) {
   if (state.wishlist.length >= 80) {
-    wishlistActionStatus.textContent = "右侧已经有 80 个志愿，请先移除一个再加入。";
+    const message = "80个志愿已满，无法添加。请先移除一个志愿。";
+    wishlistActionStatus.textContent = message;
+    showAppAlert(message);
     return;
   }
   if (isInWishlist(item)) {
-    wishlistActionStatus.textContent = "这个志愿已经在右侧表单里了。";
+    const message = "这个志愿已经在右侧表单里了。";
+    wishlistActionStatus.textContent = message;
+    showAppAlert(message);
     return;
   }
   const copy = { ...item };
-  if (insertIndex === null || Number.isNaN(insertIndex) || insertIndex >= state.wishlist.length) {
-    state.wishlist.push(copy);
-  } else {
-    state.wishlist.splice(Math.max(insertIndex, 0), 0, copy);
-  }
-  wishlistActionStatus.textContent = "已加入右侧志愿表。";
+  state.wishlist.splice(findWishlistInsertIndexByScore(copy), 0, copy);
+  wishlistActionStatus.textContent = "已按分数插入右侧志愿表。";
   renderWishlist();
 }
 
@@ -594,7 +899,20 @@ function hideCopyFallback() {
 }
 
 function downloadWishlistCsv() {
-  if (!state.wishlist.length) return;
+  if (!state.wishlist.length) {
+    const message = "右侧志愿表还没有内容，请先生成或加入志愿后再导出。";
+    wishlistActionStatus.textContent = message;
+    copyStatus.textContent = message;
+    showAppAlert(message);
+    return;
+  }
+  if (state.wishlist.length !== 80) {
+    const message = `右侧当前只有 ${state.wishlist.length}/80，请先填满80个再导出。`;
+    wishlistActionStatus.textContent = message;
+    copyStatus.textContent = message;
+    showAppAlert(message);
+    return;
+  }
   const header = ["序号", "梯度", "院校", "专业", "省份", "城市", "选科要求", "年份", "最低分", "最低位次", "分差", "分数段", "匹配方式", "来源链接", "排序说明"];
   const rows = state.wishlist.map((item, index) => [
     index + 1,
@@ -603,7 +921,7 @@ function downloadWishlistCsv() {
     item.major,
     item.school_province || item.province || "",
     item.city || "",
-    item.required_subjects || "不限",
+    displayRequiredSubjects(item.required_subjects),
     item.year || "",
     item.min_score || "",
     item.min_rank || "",
@@ -618,15 +936,20 @@ function downloadWishlistCsv() {
   const url = URL.createObjectURL(blob);
   const link = document.createElement("a");
   link.href = url;
-  link.download = "my-80-wishlist.csv";
+  link.download = "right-side-80-wishlist.csv";
+  link.style.display = "none";
+  document.body.appendChild(link);
   link.click();
+  link.remove();
   URL.revokeObjectURL(url);
-  copyStatus.textContent = "右侧志愿表已导出";
+  copyStatus.textContent = "右侧80志愿表已导出";
+  showAppAlert("导出成功：右侧80志愿表已下载。", "导出成功");
 }
 
 function renderResult(data) {
   latestResult = data;
   const recommendations = data.recommendations;
+  setLayoutMode("generated");
   dataNotice.textContent = data.dataNotice || recommendations.message;
   disclaimerEl.textContent = data.disclaimer;
   rankNotice.classList.toggle("hidden", !data.profile.rankEstimated);
@@ -671,21 +994,80 @@ async function checkHealth() {
     const response = await fetch("/api/health");
     const data = await response.json();
     if (data.officialExamProgramCount) {
-      healthStatus.textContent = `官方投档 ${data.officialExamProgramCount} 条 · 待核验 ${data.pendingReviewProgramCount || 0} 条`;
+      const pendingCount = data.pendingReviewProgramCount || 0;
+      healthStatus.textContent = `官方投档线 ${data.officialExamProgramCount} 条 · AI 已整理`;
+      healthStatus.classList.toggle("warning", pendingCount > 0);
+      healthStatus.title = "这些数据来自官方投档线；正式填报前，请回到官方来源核对。";
+      showDataReviewWarning(data.officialExamProgramCount, pendingCount);
     } else {
       healthStatus.textContent = `数据 ${data.officialProgramCount || data.programCount} 条 · 来源优先`;
+      healthStatus.classList.remove("warning");
+      healthStatus.removeAttribute("title");
     }
     disclaimerEl.textContent = data.disclaimer;
   } catch (error) {
     healthStatus.textContent = "服务未连接";
+    healthStatus.classList.remove("warning");
   }
 }
+
+if (layoutResizer) {
+  layoutResizer.addEventListener("pointerdown", (event) => {
+    event.preventDefault();
+    resizePointerId = event.pointerId;
+    resizeStartX = event.clientX;
+    resizeStartWidth = currentFormColumnWidth();
+    layoutResizer.setPointerCapture(event.pointerId);
+    mainLayout?.classList.add("layout-resizing");
+  });
+
+  layoutResizer.addEventListener("pointermove", (event) => {
+    if (resizePointerId !== event.pointerId) return;
+    setManualFormColumnWidth(resizeStartWidth + event.clientX - resizeStartX);
+  });
+
+  const stopLayoutResize = (event) => {
+    if (resizePointerId !== event.pointerId) return;
+    resizePointerId = null;
+    mainLayout?.classList.remove("layout-resizing");
+    layoutResizer.releasePointerCapture?.(event.pointerId);
+  };
+
+  layoutResizer.addEventListener("pointerup", stopLayoutResize);
+  layoutResizer.addEventListener("pointercancel", stopLayoutResize);
+  layoutResizer.addEventListener("keydown", (event) => {
+    if (!["ArrowLeft", "ArrowRight"].includes(event.key)) return;
+    event.preventDefault();
+    const direction = event.key === "ArrowRight" ? 1 : -1;
+    setManualFormColumnWidth(currentFormColumnWidth() + direction * 32);
+  });
+}
+
+reviewModalCloseButtons.forEach((button) => {
+  button.addEventListener("click", hideDataReviewWarning);
+});
+
+appAlertCloseButtons.forEach((button) => {
+  button.addEventListener("click", hideAppAlert);
+});
+
+dataReviewModal?.addEventListener("click", (event) => {
+  if (event.target === dataReviewModal) hideDataReviewWarning();
+});
+
+appAlertModal?.addEventListener("click", (event) => {
+  if (event.target === appAlertModal) hideAppAlert();
+});
+
+reviewModalSourceButton?.addEventListener("click", () => {
+  hideDataReviewWarning();
+  document.querySelector(".source-center")?.scrollIntoView({ behavior: "smooth", block: "start" });
+});
 
 strategyModeRecommended.addEventListener("change", () => {
   if (!strategyModeRecommended.checked) return;
   state.strategy.mode = "recommended";
-  state.strategy.bands = cloneBands(defaultStrategyBands);
-  renderStrategySettings();
+  applyRecommendedStrategyFromRisk();
 });
 
 strategyModeCustom.addEventListener("change", () => {
@@ -695,7 +1077,41 @@ strategyModeCustom.addEventListener("change", () => {
 });
 
 resetStrategyButton.addEventListener("click", () => {
-  state.strategy.bands = cloneBands(defaultStrategyBands);
+  state.strategy.mode = "recommended";
+  applyRecommendedStrategyFromRisk();
+});
+
+riskPreference.addEventListener("change", () => {
+  applyRecommendedStrategyFromRisk();
+});
+
+candidateMultiplier.addEventListener("input", () => {
+  state.strategy.candidateMultiplier = Math.max(1, Number(candidateMultiplier.value || 1));
+});
+
+applyCandidateMultiplierButton.addEventListener("click", () => {
+  state.strategy.mode = "custom";
+  state.strategy.candidateMultiplier = Math.max(1, Number(candidateMultiplier.value || 1));
+  state.strategy.bands = state.strategy.bands.map((band, index) => {
+    const normalized = normalizeStrategyBand(band, index);
+    return {
+      ...normalized,
+      candidateSlots: Math.round(Number(normalized.targetSlots || 0) * state.strategy.candidateMultiplier),
+    };
+  });
+  renderStrategySettings();
+});
+
+addStrategyBandButton.addEventListener("click", () => {
+  state.strategy.mode = "custom";
+  state.strategy.bands.push({
+    id: `custom_${Date.now()}`,
+    tier: "",
+    minGap: "",
+    maxGap: "",
+    targetSlots: 0,
+    candidateSlots: 0,
+  });
   renderStrategySettings();
 });
 
@@ -707,11 +1123,13 @@ form.addEventListener("submit", async (event) => {
     payload = formToPayload();
   } catch (error) {
     formMessage.textContent = error.message;
+    showAppAlert(error.message);
     return;
   }
   const validationMessage = validateBeforeSubmit(payload);
   if (validationMessage) {
     formMessage.textContent = validationMessage;
+    showAppAlert(validationMessage);
     return;
   }
   try {
@@ -726,6 +1144,7 @@ form.addEventListener("submit", async (event) => {
     formMessage.textContent = data.recommendations.message;
   } catch (error) {
     formMessage.textContent = error.message;
+    showAppAlert(error.message);
   }
 });
 
@@ -739,6 +1158,7 @@ copyButton.addEventListener("click", async () => {
   } catch (error) {
     showCopyFallback(text);
     copyStatus.textContent = "复制失败，已展开可复制文本";
+    showAppAlert("复制失败，页面已展开可复制文本，请手动复制。");
   }
 });
 
@@ -774,11 +1194,17 @@ syncButton.addEventListener("click", async () => {
   try {
     const response = await fetch("/api/data/sync", { method: "POST" });
     const data = await response.json();
+    if (!response.ok) throw new Error(data.error || "同步失败");
     const stats = data.dataStats || {};
-    sourceStatus.textContent = `${data.notice || "来源已刷新"} 当前官方投档 ${stats.officialExamProgramCount || 0} 条，待核验 ${stats.pendingReviewProgramCount || 0} 条。`;
+    const officialCount = stats.officialExamProgramCount || 0;
+    const pendingCount = stats.pendingReviewProgramCount || 0;
+    sourceStatus.textContent = `${data.notice || "来源已刷新"} 当前官方投档线 ${officialCount} 条。`;
+    showAppAlert(data.notice || "官方来源已同步。", "同步完成");
+    showDataReviewWarning(officialCount, pendingCount, true);
     await Promise.all([loadOptions(), loadSources(), checkHealth()]);
   } catch (error) {
     sourceStatus.textContent = error.message;
+    showAppAlert(error.message);
   } finally {
     syncButton.disabled = false;
   }
@@ -791,10 +1217,13 @@ if (importButton) {
     try {
       const response = await fetch("/api/data/import", { method: "POST" });
       const data = await response.json();
+      if (!response.ok) throw new Error(data.error || "导入失败");
       sourceStatus.textContent = `${data.notice} 当前官方参考数据 ${data.totalOfficialPrograms} 条。`;
+      showAppAlert(data.notice || "参考数据已导入。", "导入完成");
       await Promise.all([loadOptions(), loadSources(), checkHealth()]);
     } catch (error) {
       sourceStatus.textContent = error.message;
+      showAppAlert(error.message);
     } finally {
       importButton.disabled = false;
     }
@@ -807,10 +1236,12 @@ majorSearch.addEventListener("input", renderMajors);
 annotateWishlistButton.addEventListener("click", async () => {
   if (state.subjects.length !== 3) {
     wishlistStatus.textContent = "请先选择3门选科。";
+    showAppAlert("请先选择3门选科。");
     return;
   }
   if (!wishlistFile.files.length) {
     wishlistStatus.textContent = "请先选择CSV志愿名单。";
+    showAppAlert("请先选择CSV志愿名单。");
     return;
   }
   const payload = formToPayload();
@@ -835,12 +1266,17 @@ annotateWishlistButton.addEventListener("click", async () => {
     const url = URL.createObjectURL(blob);
     const link = document.createElement("a");
     link.href = url;
-    link.download = "filled-wishlist.csv";
+    link.download = "checked-imported-wishlist.csv";
+    link.style.display = "none";
+    document.body.appendChild(link);
     link.click();
+    link.remove();
     URL.revokeObjectURL(url);
-    wishlistStatus.textContent = "已导出填好的志愿表";
+    wishlistStatus.textContent = "已导出导入名单核验表";
+    showAppAlert("导出成功：导入名单核验表已下载。", "导出成功");
   } catch (error) {
     wishlistStatus.textContent = error.message;
+    showAppAlert(error.message);
   }
 });
 

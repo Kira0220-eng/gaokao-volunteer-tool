@@ -66,13 +66,65 @@ h1 {
   background: rgba(255, 255, 255, 0.8);
   color: var(--blue-dark);
   font-weight: 700;
+  line-height: 1.5;
+  max-width: 420px;
+}
+
+.status-pill.warning {
+  border-color: #f1c46b;
+  background: #fff5d9;
+  color: #7b4a05;
 }
 
 .layout {
+  --form-column-width: 430px;
   display: grid;
-  grid-template-columns: minmax(320px, 430px) minmax(0, 1fr);
-  gap: 22px;
+  grid-template-columns: minmax(320px, var(--form-column-width)) 10px minmax(0, 1fr);
+  gap: 16px;
   padding: 0 clamp(18px, 4vw, 56px) 90px;
+  align-items: start;
+  transition: grid-template-columns 180ms ease;
+}
+
+.layout.layout-editing {
+  --form-column-width: min(860px, 58vw);
+}
+
+.layout.layout-generated {
+  --form-column-width: 430px;
+}
+
+.layout-resizer {
+  align-self: stretch;
+  min-height: 72px;
+  border: 0;
+  border-radius: 8px;
+  background: transparent;
+  cursor: col-resize;
+  position: relative;
+}
+
+.layout-resizer::before {
+  content: "";
+  position: absolute;
+  top: 8px;
+  bottom: 8px;
+  left: 50%;
+  width: 4px;
+  border-radius: 999px;
+  background: #bfd0e4;
+  transform: translateX(-50%);
+}
+
+.layout-resizer:hover::before,
+.layout-resizer:focus-visible::before,
+.layout.layout-resizing .layout-resizer::before {
+  background: var(--blue);
+}
+
+.layout-resizer:focus-visible {
+  outline: 2px solid rgba(27, 103, 216, 0.28);
+  outline-offset: 3px;
 }
 
 .panel {
@@ -85,6 +137,7 @@ h1 {
 
 .form-panel,
 .result-panel {
+  min-width: 0;
   padding: 22px;
 }
 
@@ -147,6 +200,22 @@ h1 {
   font-weight: 700;
 }
 
+.field-help,
+.inline-help {
+  color: var(--muted);
+  font-size: 12px;
+  font-weight: 600;
+  line-height: 1.6;
+}
+
+.inline-help {
+  border: 1px dashed #c5d3e4;
+  border-radius: 8px;
+  margin: 0 0 10px;
+  padding: 9px 10px;
+  background: #ffffff;
+}
+
 input,
 select,
 button {
@@ -181,6 +250,7 @@ select:focus {
 }
 
 .choice-block {
+  min-width: 0;
   border: 1px solid var(--line);
   border-radius: 8px;
   padding: 12px;
@@ -265,6 +335,20 @@ select:focus {
   margin-bottom: 10px;
 }
 
+.strategy-tools {
+  display: grid;
+  grid-template-columns: 1fr;
+  gap: 8px;
+  margin-bottom: 10px;
+}
+
+.strategy-tools label {
+  display: grid;
+  gap: 6px;
+  font-size: 12px;
+  color: #34425c;
+}
+
 .segmented-option {
   display: flex !important;
   min-height: 38px;
@@ -283,6 +367,7 @@ select:focus {
 }
 
 .strategy-table-wrap {
+  max-width: 100%;
   overflow-x: auto;
   border: 1px solid var(--line);
   border-radius: 8px;
@@ -290,8 +375,8 @@ select:focus {
 }
 
 .strategy-table {
-  min-width: 0;
-  font-size: 13px;
+  min-width: 640px;
+  font-size: 12px;
 }
 
 .strategy-table th,
@@ -302,6 +387,24 @@ select:focus {
 .strategy-table input {
   min-height: 34px;
   padding: 6px 8px;
+}
+
+.strategy-table select {
+  width: 100%;
+  min-height: 34px;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  background: white;
+  padding: 6px 8px;
+  font: inherit;
+  color: #16233a;
+}
+
+.strategy-table small {
+  display: block;
+  margin-top: 3px;
+  color: var(--muted);
+  font-size: 11px;
 }
 
 .compact-action {
@@ -476,6 +579,75 @@ button:disabled {
 
 .hidden {
   display: none;
+}
+
+.review-modal {
+  position: fixed;
+  inset: 0;
+  z-index: 20;
+  display: grid;
+  place-items: center;
+  padding: 22px;
+  background: rgba(23, 32, 51, 0.44);
+}
+
+.review-modal.hidden {
+  display: none;
+}
+
+.review-modal-card {
+  width: min(560px, 100%);
+  border: 1px solid #e7bd63;
+  border-radius: 8px;
+  padding: 20px;
+  background: #fffdf7;
+  box-shadow: 0 24px 80px rgba(23, 32, 51, 0.24);
+}
+
+.review-modal-heading {
+  display: flex;
+  gap: 14px;
+  align-items: flex-start;
+}
+
+.warning-icon {
+  display: grid;
+  flex: 0 0 auto;
+  place-items: center;
+  width: 36px;
+  height: 36px;
+  border: 2px solid #d38a04;
+  border-radius: 50%;
+  background: #ffd66c;
+  color: #5c3700;
+  font-size: 24px;
+  font-weight: 900;
+}
+
+.review-modal-card h2 {
+  margin-bottom: 6px;
+  font-size: 22px;
+}
+
+.review-modal-card p {
+  color: #5f4a1b;
+  line-height: 1.7;
+}
+
+.review-modal-note {
+  margin: 12px 0 0;
+}
+
+.review-modal-actions {
+  display: flex;
+  justify-content: flex-end;
+  gap: 10px;
+  margin-top: 18px;
+}
+
+.review-modal-actions button {
+  width: auto;
+  padding: 0 16px;
 }
 
 .planner-workspace {
@@ -818,6 +990,10 @@ footer {
     grid-template-columns: 1fr;
   }
 
+  .layout-resizer {
+    display: none;
+  }
+
   .import-box {
     grid-template-columns: 1fr;
   }
@@ -852,6 +1028,14 @@ footer {
   }
 
   .actions button {
+    width: 100%;
+  }
+
+  .review-modal-actions {
+    display: grid;
+  }
+
+  .review-modal-actions button {
     width: 100%;
   }
 }
