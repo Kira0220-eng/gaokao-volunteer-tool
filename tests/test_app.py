@@ -1,3 +1,4 @@
+import io
 import os
 import tempfile
 import unittest
@@ -39,6 +40,13 @@ class AppTests(unittest.TestCase):
         self.assertEqual(response.status_code, 200)
         self.assertEqual(response.json["status"], "ok")
         self.assertGreaterEqual(response.json["programCount"], 40)
+        self.assertIn("dataQuality", response.json)
+        quality = response.json["dataQuality"]
+        self.assertIn("majorMappingCoveragePercent", quality)
+        self.assertIn("parseCompletionPercent", quality)
+        self.assertIn("latestSyncAt", quality)
+        self.assertIn("privateProgramCount", quality)
+        self.assertIn("cooperationProgramCount", quality)
 
     def test_recommend_returns_tiers_and_fallback_ai_for_7_choose_3(self):
         response = self.client.post(
@@ -212,6 +220,26 @@ class AppTests(unittest.TestCase):
         self.assertTrue(
             all(item["source_type"] == "zhejiang_exam" for item in recommendations["candidatePool"])
         )
+        first_item = recommendations["candidatePool"][0]
+        self.assertEqual(first_item["school_code"], "0006")
+        self.assertIn("major_code", first_item)
+        self.assertIn("tuition", first_item)
+        self.assertIn("program_note", first_item)
+        self.assertNotIn("officialFields", first_item)
+
+    def test_wishlist_annotate_download_name_matches_import_review_area(self):
+        response = self.client.post(
+            "/api/wishlist/annotate",
+            data={
+                "score": "655",
+                "rank": "7800",
+                "subjects": "物理,化学,生物",
+                "file": (io.BytesIO("院校,专业,省份\n不存在大学,虚构专业,浙江\n".encode("utf-8")), "missing.csv"),
+            },
+        )
+
+        self.assertEqual(response.status_code, 200)
+        self.assertIn("checked-imported-wishlist.csv", response.headers["Content-Disposition"])
 
 
 if __name__ == "__main__":

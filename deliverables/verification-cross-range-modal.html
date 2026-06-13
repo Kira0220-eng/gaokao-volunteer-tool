@@ -1,0 +1,605 @@
+<!doctype html>
+<html lang="zh-CN"><head><base href="http://127.0.0.1:5000/">
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>浙江高考志愿辅助工具</title>
+    <link rel="stylesheet" href="/styles.css">
+  </head>
+  <body>
+    <header class="topbar">
+      <div>
+        <p class="eyebrow">浙江普通类 · 院校+专业 · 官方来源参考版</p>
+        <h1>高考志愿辅助工具</h1>
+        <p class="subtitle">按选科、专业、地域和位次生成参考志愿单位；正式填报前请回到官方来源核对。</p>
+      </div>
+      <div class="status-pill warning" id="healthStatus" title="这些数据来自官方投档线；正式填报前，请回到官方来源核对。">官方投档线 23131 条 · AI 已整理</div>
+    </header>
+
+    <main class="layout layout-editing" id="mainLayout">
+      <section class="panel form-panel">
+        <div class="panel-title">
+          <span>1</span>
+          <div>
+            <h2>考生条件</h2>
+            <p>浙江普通类平行志愿以“1 所高校 + 1 个专业（类）”为 1 个志愿单位。</p>
+          </div>
+        </div>
+
+        <form id="profileForm" class="profile-form" novalidate="">
+          <div class="field-grid">
+            <label>
+              高考分数
+              <input id="score" name="score" type="number" min="0" max="750" placeholder="例如 655" required="">
+            </label>
+            <label>
+              全省位次
+              <input id="rank" name="rank" type="number" min="1" placeholder="建议填写官方位次">
+              <small class="field-help">不知道可以不填；用省教育考试院的一分一段位次更准，不填时系统会按分数估算。</small>
+            </label>
+          </div>
+
+          <section class="choice-block">
+            <div class="choice-header">
+              <strong>选考科目</strong>
+              <span id="subjectCount">已选 0/3</span>
+            </div>
+            <div class="chip-grid compact" id="subjectChips"><button type="button" class="chip">物理</button><button type="button" class="chip">化学</button><button type="button" class="chip">生物</button><button type="button" class="chip">思想政治</button><button type="button" class="chip">历史</button><button type="button" class="chip">地理</button><button type="button" class="chip">技术</button></div>
+          </section>
+
+          <section class="choice-block">
+            <div class="choice-header">
+              <strong>院校省份</strong>
+              <span>不选表示全国不限</span>
+            </div>
+            <input class="search-input" id="provinceSearch" type="search" placeholder="搜索省份，例如 浙江、北京、广东">
+            <div class="chip-grid scroll-grid" id="provinceChips"><button type="button" class="chip">北京</button><button type="button" class="chip">天津</button><button type="button" class="chip">河北</button><button type="button" class="chip">山西</button><button type="button" class="chip">内蒙古</button><button type="button" class="chip">辽宁</button><button type="button" class="chip">吉林</button><button type="button" class="chip">黑龙江</button><button type="button" class="chip">上海</button><button type="button" class="chip">江苏</button><button type="button" class="chip">浙江</button><button type="button" class="chip">安徽</button><button type="button" class="chip">福建</button><button type="button" class="chip">江西</button><button type="button" class="chip">山东</button><button type="button" class="chip">河南</button><button type="button" class="chip">湖北</button><button type="button" class="chip">湖南</button><button type="button" class="chip">广东</button><button type="button" class="chip">广西</button><button type="button" class="chip">海南</button><button type="button" class="chip">重庆</button><button type="button" class="chip">四川</button><button type="button" class="chip">贵州</button><button type="button" class="chip">云南</button><button type="button" class="chip">西藏</button><button type="button" class="chip">陕西</button><button type="button" class="chip">甘肃</button><button type="button" class="chip">青海</button><button type="button" class="chip">宁夏</button><button type="button" class="chip">新疆</button><button type="button" class="chip">香港</button><button type="button" class="chip">澳门</button><button type="button" class="chip">台湾</button><button type="button" class="chip">待核验</button></div>
+          </section>
+
+          <section class="choice-block">
+            <div class="choice-header">
+              <strong>专业大类</strong>
+              <span id="categoryCount">已选 0 个，不选表示不限</span>
+            </div>
+            <div class="chip-grid compact" id="categoryChips"><button type="button" class="chip">农学类</button><button type="button" class="chip">医学类</button><button type="button" class="chip">工科类</button><button type="button" class="chip">师范教育类</button><button type="button" class="chip">文史法类</button><button type="button" class="chip">理学类</button><button type="button" class="chip">管理类</button><button type="button" class="chip">经济类</button><button type="button" class="chip">艺术体育类</button><button type="button" class="chip">计算机类</button><button type="button" class="chip">语言类</button></div>
+          </section>
+
+          <section class="choice-block">
+            <div class="choice-header">
+              <strong>具体专业</strong>
+              <span id="majorCount">已选 0 个，不选表示不限</span>
+            </div>
+            <input class="search-input" id="majorSearch" type="search" placeholder="搜索专业，例如 英语、计算机、翻译、人工智能">
+            <div class="chip-grid scroll-grid major-grid" id="majorChips"><button type="button" class="chip">中医学</button><button type="button" class="chip">临床医学</button><button type="button" class="chip">人工智能</button><button type="button" class="chip">会计学</button><button type="button" class="chip">体育教育</button><button type="button" class="chip">信息安全</button><button type="button" class="chip">信息管理与信息系统</button><button type="button" class="chip">农学</button><button type="button" class="chip">动物医学</button><button type="button" class="chip">化学</button><button type="button" class="chip">医学影像学</button><button type="button" class="chip">历史学</button><button type="button" class="chip">口腔医学</button><button type="button" class="chip">商务英语</button><button type="button" class="chip">园林</button><button type="button" class="chip">国际经济与贸易</button><button type="button" class="chip">地理科学</button><button type="button" class="chip">学前教育</button><button type="button" class="chip">小学教育</button><button type="button" class="chip">工商管理</button><button type="button" class="chip">德语</button><button type="button" class="chip">心理学</button><button type="button" class="chip">护理学</button><button type="button" class="chip">教育学</button><button type="button" class="chip">数字媒体艺术</button><button type="button" class="chip">数字经济</button><button type="button" class="chip">数学与应用数学</button><button type="button" class="chip">数学类</button><button type="button" class="chip">数据科学与大数据技术</button><button type="button" class="chip">新闻传播学类</button><button type="button" class="chip">日语</button><button type="button" class="chip">机械设计制造及其自动化</button><button type="button" class="chip">汉语言文学</button><button type="button" class="chip">法学</button><button type="button" class="chip">法语</button><button type="button" class="chip">物理学</button><button type="button" class="chip">物联网工程</button><button type="button" class="chip">生物科学</button><button type="button" class="chip">电子信息工程</button><button type="button" class="chip">电气工程及其自动化</button><button type="button" class="chip">眼视光医学</button><button type="button" class="chip">社会学</button><button type="button" class="chip">经济学</button><button type="button" class="chip">网络空间安全</button><button type="button" class="chip">美术学</button><button type="button" class="chip">翻译</button><button type="button" class="chip">自动化</button><button type="button" class="chip">英语</button><button type="button" class="chip">药学</button><button type="button" class="chip">西班牙语</button><button type="button" class="chip">计算机科学与技术</button><button type="button" class="chip">财务管理</button><button type="button" class="chip">车辆工程</button><button type="button" class="chip">软件工程</button><button type="button" class="chip">通信工程</button><button type="button" class="chip">金融学</button><button type="button" class="chip">音乐学</button><button type="button" class="chip">食品科学与工程</button></div>
+          </section>
+
+          <div class="field-grid">
+            <label>
+              方向分类
+              <select id="directionType" name="directionType">
+                <option value="综合类">综合类</option>
+                <option value="理工类">理工类</option>
+                <option value="文史类">文史类</option>
+              </select>
+              <small class="field-help">不确定就保留“综合类”，它适合大多数普通填报场景。</small>
+            </label>
+            <label>
+              风险偏好
+              <select id="riskPreference" name="riskPreference">
+                <option value="均衡">均衡</option>
+                <option value="稳妥">稳妥</option>
+                <option value="冲刺">冲刺</option>
+              </select>
+                <small class="field-help">均衡、稳妥、冲刺会自动调整下方推荐策略；自定义策略不会被覆盖。</small>
+            </label>
+          </div>
+
+          <div class="toggles">
+            <label class="check">
+              <input id="allowPrivate" name="allowPrivate" type="checkbox" checked="">
+              接受民办院校
+            </label>
+            <label class="check">
+              <input id="allowCooperation" name="allowCooperation" type="checkbox" checked="">
+              接受中外合作
+            </label>
+          </div>
+
+          <section class="choice-block strategy-block">
+            <div class="choice-header">
+              <strong>策略设置</strong>
+              <span id="strategyTotalStatus">正式 80 / 候选 160</span>
+            </div>
+            <div class="strategy-mode" role="group" aria-label="策略模式">
+              <label class="segmented-option">
+                <input id="strategyModeRecommended" name="strategyMode" type="radio" value="recommended" checked="">
+                推荐策略
+              </label>
+              <label class="segmented-option">
+                <input id="strategyModeCustom" name="strategyMode" type="radio" value="custom">
+                自定义
+              </label>
+            </div>
+            <div class="strategy-tools">
+              <label>
+                候选倍率
+                <input id="candidateMultiplier" type="number" min="1" max="10" step="1" value="2" aria-describedby="candidateMultiplierHelp">
+                <small class="field-help" id="candidateMultiplierHelp">候选数 = 正式数 × 倍率。默认 2，表示每个正式志愿准备 2 倍候选。</small>
+              </label>
+              <button class="secondary compact-action" type="button" id="applyCandidateMultiplierButton">按倍率填候选数</button>
+              <button class="secondary compact-action" type="button" id="addStrategyBandButton">新增分段</button>
+            </div>
+            <p class="inline-help">正式数是右侧最终想放进表里的数量；候选数是左侧先多准备的备选。分差为正通常是“冲”，分差为负通常更稳。</p>
+            <div class="strategy-table-wrap">
+              <table class="strategy-table">
+                <thead>
+                  <tr>
+                    <th>档位</th>
+                    <th>最低分差</th>
+                    <th>最高分差</th>
+                    <th>分数段</th>
+                    <th>正式数</th>
+                    <th>候选数</th>
+                    <th>操作</th>
+                  </tr>
+                </thead>
+                <tbody id="strategyBandsBody">
+        <tr>
+          <td>
+            <select class="strategy-tier-select" data-index="0" data-field="tier">
+              <option value="">自动判断</option><option value="aspire" selected="">冲刺</option><option value="stable">稳妥</option><option value="safe">保底</option>
+            </select>
+          </td>
+          <td>
+            <input class="strategy-number" data-index="0" data-field="minGap" type="number" min="-80" max="80" value="15">
+          </td>
+          <td>
+            <input class="strategy-number" data-index="0" data-field="maxGap" type="number" min="-80" max="80" value="20">
+          </td>
+          <td><span class="tag aspire">冲</span>高15~20分<small>+15~+20</small></td>
+          <td>
+            <input class="strategy-number" data-index="0" data-field="targetSlots" type="number" min="0" max="80" value="5">
+          </td>
+          <td>
+            <input class="strategy-number" data-index="0" data-field="candidateSlots" type="number" min="0" max="500" value="10">
+          </td>
+          <td>
+            <button class="secondary compact-action remove-strategy-band" type="button" data-index="0">删除</button>
+          </td>
+        </tr>
+      
+        <tr>
+          <td>
+            <select class="strategy-tier-select" data-index="1" data-field="tier">
+              <option value="">自动判断</option><option value="aspire" selected="">冲刺</option><option value="stable">稳妥</option><option value="safe">保底</option>
+            </select>
+          </td>
+          <td>
+            <input class="strategy-number" data-index="1" data-field="minGap" type="number" min="-80" max="80" value="10">
+          </td>
+          <td>
+            <input class="strategy-number" data-index="1" data-field="maxGap" type="number" min="-80" max="80" value="15">
+          </td>
+          <td><span class="tag aspire">冲</span>高10~15分<small>+10~+15</small></td>
+          <td>
+            <input class="strategy-number" data-index="1" data-field="targetSlots" type="number" min="0" max="80" value="5">
+          </td>
+          <td>
+            <input class="strategy-number" data-index="1" data-field="candidateSlots" type="number" min="0" max="500" value="10">
+          </td>
+          <td>
+            <button class="secondary compact-action remove-strategy-band" type="button" data-index="1">删除</button>
+          </td>
+        </tr>
+      
+        <tr>
+          <td>
+            <select class="strategy-tier-select" data-index="2" data-field="tier">
+              <option value="">自动判断</option><option value="aspire" selected="">冲刺</option><option value="stable">稳妥</option><option value="safe">保底</option>
+            </select>
+          </td>
+          <td>
+            <input class="strategy-number" data-index="2" data-field="minGap" type="number" min="-80" max="80" value="5">
+          </td>
+          <td>
+            <input class="strategy-number" data-index="2" data-field="maxGap" type="number" min="-80" max="80" value="10">
+          </td>
+          <td><span class="tag aspire">冲</span>高5~10分<small>+5~+10</small></td>
+          <td>
+            <input class="strategy-number" data-index="2" data-field="targetSlots" type="number" min="0" max="80" value="5">
+          </td>
+          <td>
+            <input class="strategy-number" data-index="2" data-field="candidateSlots" type="number" min="0" max="500" value="10">
+          </td>
+          <td>
+            <button class="secondary compact-action remove-strategy-band" type="button" data-index="2">删除</button>
+          </td>
+        </tr>
+      
+        <tr>
+          <td>
+            <select class="strategy-tier-select" data-index="3" data-field="tier">
+              <option value="">自动判断</option><option value="aspire" selected="">冲刺</option><option value="stable">稳妥</option><option value="safe">保底</option>
+            </select>
+          </td>
+          <td>
+            <input class="strategy-number" data-index="3" data-field="minGap" type="number" min="-80" max="80" value="0">
+          </td>
+          <td>
+            <input class="strategy-number" data-index="3" data-field="maxGap" type="number" min="-80" max="80" value="5">
+          </td>
+          <td><span class="tag aspire">冲</span>高0~5分<small>+0~+5</small></td>
+          <td>
+            <input class="strategy-number" data-index="3" data-field="targetSlots" type="number" min="0" max="80" value="5">
+          </td>
+          <td>
+            <input class="strategy-number" data-index="3" data-field="candidateSlots" type="number" min="0" max="500" value="10">
+          </td>
+          <td>
+            <button class="secondary compact-action remove-strategy-band" type="button" data-index="3">删除</button>
+          </td>
+        </tr>
+      
+        <tr>
+          <td>
+            <select class="strategy-tier-select" data-index="4" data-field="tier">
+              <option value="">自动判断</option><option value="aspire">冲刺</option><option value="stable" selected="">稳妥</option><option value="safe">保底</option>
+            </select>
+          </td>
+          <td>
+            <input class="strategy-number" data-index="4" data-field="minGap" type="number" min="-80" max="80" value="-5">
+          </td>
+          <td>
+            <input class="strategy-number" data-index="4" data-field="maxGap" type="number" min="-80" max="80" value="0">
+          </td>
+          <td><span class="tag stable">稳</span>低0~5分<small>-0~-5</small></td>
+          <td>
+            <input class="strategy-number" data-index="4" data-field="targetSlots" type="number" min="0" max="80" value="14">
+          </td>
+          <td>
+            <input class="strategy-number" data-index="4" data-field="candidateSlots" type="number" min="0" max="500" value="28">
+          </td>
+          <td>
+            <button class="secondary compact-action remove-strategy-band" type="button" data-index="4">删除</button>
+          </td>
+        </tr>
+      
+        <tr>
+          <td>
+            <select class="strategy-tier-select" data-index="5" data-field="tier">
+              <option value="">自动判断</option><option value="aspire">冲刺</option><option value="stable" selected="">稳妥</option><option value="safe">保底</option>
+            </select>
+          </td>
+          <td>
+            <input class="strategy-number" data-index="5" data-field="minGap" type="number" min="-80" max="80" value="-10">
+          </td>
+          <td>
+            <input class="strategy-number" data-index="5" data-field="maxGap" type="number" min="-80" max="80" value="-5">
+          </td>
+          <td><span class="tag stable">稳</span>低5~10分<small>-5~-10</small></td>
+          <td>
+            <input class="strategy-number" data-index="5" data-field="targetSlots" type="number" min="0" max="80" value="13">
+          </td>
+          <td>
+            <input class="strategy-number" data-index="5" data-field="candidateSlots" type="number" min="0" max="500" value="26">
+          </td>
+          <td>
+            <button class="secondary compact-action remove-strategy-band" type="button" data-index="5">删除</button>
+          </td>
+        </tr>
+      
+        <tr>
+          <td>
+            <select class="strategy-tier-select" data-index="6" data-field="tier">
+              <option value="">自动判断</option><option value="aspire">冲刺</option><option value="stable" selected="">稳妥</option><option value="safe">保底</option>
+            </select>
+          </td>
+          <td>
+            <input class="strategy-number" data-index="6" data-field="minGap" type="number" min="-80" max="80" value="-15">
+          </td>
+          <td>
+            <input class="strategy-number" data-index="6" data-field="maxGap" type="number" min="-80" max="80" value="-10">
+          </td>
+          <td><span class="tag stable">稳</span>低10~15分<small>-10~-15</small></td>
+          <td>
+            <input class="strategy-number" data-index="6" data-field="targetSlots" type="number" min="0" max="80" value="13">
+          </td>
+          <td>
+            <input class="strategy-number" data-index="6" data-field="candidateSlots" type="number" min="0" max="500" value="26">
+          </td>
+          <td>
+            <button class="secondary compact-action remove-strategy-band" type="button" data-index="6">删除</button>
+          </td>
+        </tr>
+      
+        <tr>
+          <td>
+            <select class="strategy-tier-select" data-index="7" data-field="tier">
+              <option value="">自动判断</option><option value="aspire">冲刺</option><option value="stable">稳妥</option><option value="safe" selected="">保底</option>
+            </select>
+          </td>
+          <td>
+            <input class="strategy-number" data-index="7" data-field="minGap" type="number" min="-80" max="80" value="-20">
+          </td>
+          <td>
+            <input class="strategy-number" data-index="7" data-field="maxGap" type="number" min="-80" max="80" value="-15">
+          </td>
+          <td><span class="tag safe">保</span>低15~20分<small>-15~-20</small></td>
+          <td>
+            <input class="strategy-number" data-index="7" data-field="targetSlots" type="number" min="0" max="80" value="5">
+          </td>
+          <td>
+            <input class="strategy-number" data-index="7" data-field="candidateSlots" type="number" min="0" max="500" value="10">
+          </td>
+          <td>
+            <button class="secondary compact-action remove-strategy-band" type="button" data-index="7">删除</button>
+          </td>
+        </tr>
+      
+        <tr>
+          <td>
+            <select class="strategy-tier-select" data-index="8" data-field="tier">
+              <option value="">自动判断</option><option value="aspire">冲刺</option><option value="stable">稳妥</option><option value="safe" selected="">保底</option>
+            </select>
+          </td>
+          <td>
+            <input class="strategy-number" data-index="8" data-field="minGap" type="number" min="-80" max="80" value="-25">
+          </td>
+          <td>
+            <input class="strategy-number" data-index="8" data-field="maxGap" type="number" min="-80" max="80" value="-20">
+          </td>
+          <td><span class="tag safe">保</span>低20~25分<small>-20~-25</small></td>
+          <td>
+            <input class="strategy-number" data-index="8" data-field="targetSlots" type="number" min="0" max="80" value="5">
+          </td>
+          <td>
+            <input class="strategy-number" data-index="8" data-field="candidateSlots" type="number" min="0" max="500" value="10">
+          </td>
+          <td>
+            <button class="secondary compact-action remove-strategy-band" type="button" data-index="8">删除</button>
+          </td>
+        </tr>
+      
+        <tr>
+          <td>
+            <select class="strategy-tier-select" data-index="9" data-field="tier">
+              <option value="">自动判断</option><option value="aspire">冲刺</option><option value="stable">稳妥</option><option value="safe" selected="">保底</option>
+            </select>
+          </td>
+          <td>
+            <input class="strategy-number" data-index="9" data-field="minGap" type="number" min="-80" max="80" value="-30">
+          </td>
+          <td>
+            <input class="strategy-number" data-index="9" data-field="maxGap" type="number" min="-80" max="80" value="-25">
+          </td>
+          <td><span class="tag safe">保</span>低25~30分<small>-25~-30</small></td>
+          <td>
+            <input class="strategy-number" data-index="9" data-field="targetSlots" type="number" min="0" max="80" value="5">
+          </td>
+          <td>
+            <input class="strategy-number" data-index="9" data-field="candidateSlots" type="number" min="0" max="500" value="10">
+          </td>
+          <td>
+            <button class="secondary compact-action remove-strategy-band" type="button" data-index="9">删除</button>
+          </td>
+        </tr>
+      
+        <tr>
+          <td>
+            <select class="strategy-tier-select" data-index="10" data-field="tier">
+              <option value="">自动判断</option><option value="aspire">冲刺</option><option value="stable">稳妥</option><option value="safe" selected="">保底</option>
+            </select>
+          </td>
+          <td>
+            <input class="strategy-number" data-index="10" data-field="minGap" type="number" min="-80" max="80" value="-35">
+          </td>
+          <td>
+            <input class="strategy-number" data-index="10" data-field="maxGap" type="number" min="-80" max="80" value="-30">
+          </td>
+          <td><span class="tag safe">保</span>低30~35分<small>-30~-35</small></td>
+          <td>
+            <input class="strategy-number" data-index="10" data-field="targetSlots" type="number" min="0" max="80" value="5">
+          </td>
+          <td>
+            <input class="strategy-number" data-index="10" data-field="candidateSlots" type="number" min="0" max="500" value="10">
+          </td>
+          <td>
+            <button class="secondary compact-action remove-strategy-band" type="button" data-index="10">删除</button>
+          </td>
+        </tr>
+      
+        <tr>
+          <td>
+            <select class="strategy-tier-select" data-index="11" data-field="tier">
+              <option value="">自动判断</option><option value="aspire">冲刺</option><option value="stable">稳妥</option><option value="safe">保底</option>
+            </select>
+          </td>
+          <td>
+            <input class="strategy-number" data-index="11" data-field="minGap" type="number" min="-80" max="80" value="-10">
+          </td>
+          <td>
+            <input class="strategy-number" data-index="11" data-field="maxGap" type="number" min="-80" max="80" value="5">
+          </td>
+          <td><span class="tag neutral">-</span>-10~+5分<small>-10~+5</small></td>
+          <td>
+            <input class="strategy-number" data-index="11" data-field="targetSlots" type="number" min="0" max="80" value="0">
+          </td>
+          <td>
+            <input class="strategy-number" data-index="11" data-field="candidateSlots" type="number" min="0" max="500" value="0">
+          </td>
+          <td>
+            <button class="secondary compact-action remove-strategy-band" type="button" data-index="11">删除</button>
+          </td>
+        </tr>
+      </tbody>
+              </table>
+            </div>
+            <button class="secondary compact-action" type="button" id="resetStrategyButton">恢复推荐策略</button>
+          </section>
+
+          <button class="primary" type="submit">生成参考志愿</button>
+          <p class="form-note" id="formMessage">请先选择 3 门选科；专业大类和具体专业不选表示不限。</p>
+        </form>
+
+        <section class="source-center">
+          <div class="panel-title compact-title">
+            <span>源</span>
+            <div>
+              <h2>数据源中心</h2>
+              <p>只登记浙江省教育考试院、各高校官网等公开官方来源。</p>
+            </div>
+          </div>
+          <div class="source-actions">
+            <button class="secondary wide-action" type="button" id="syncButton">下载/刷新官方来源并同步参考数据</button>
+          </div>
+          <p class="form-note" id="sourceStatus">已登记 4 个官方公开来源。</p>
+          <div id="sourceList" class="source-list">
+        <article class="source-item">
+          <strong>浙江省2025年普通高校招生公开PDF资料</strong>
+          <span>downloaded · 2025</span>
+          <a href="https://www.zjzs.net/attach/0/a9189771c9514010accbac9b2699af95.pdf" target="_blank" rel="noreferrer">打开官方页面</a>
+          <small>data/official_sources/a9189771c9514010accbac9b2699af95.pdf</small>
+        </article>
+      
+        <article class="source-item">
+          <strong>浙江省2025年普通高校招生各类别分数线</strong>
+          <span>downloaded · 2025</span>
+          <a href="https://www.zjzs.net/art/2025/6/25/art_45_11370.html" target="_blank" rel="noreferrer">打开官方页面</a>
+          <small>data/official_sources/art_45_11370.html</small>
+        </article>
+      
+        <article class="source-item">
+          <strong>浙江省2025年普通高校招生普通类第一段平行投档分数线表</strong>
+          <span>parsed · 2025</span>
+          <a href="https://www.zjzs.net/art/2025/7/21/art_155_11451.html" target="_blank" rel="noreferrer">打开官方页面</a>
+          <small>data\official_sources\c4110ef9c01a4b6ba1e231c2b5d2462f.xls</small>
+        </article>
+      
+        <article class="source-item">
+          <strong>浙江省2025年普通高校招生普通类第二段平行投档分数线</strong>
+          <span>parsed · 2025</span>
+          <a href="https://www.zjzs.net/art/2025/7/30/art_155_11489.html" target="_blank" rel="noreferrer">打开官方页面</a>
+          <small>data\official_sources\ba3d7d5ee3814ed0b2b926715a9d09f8.xls</small>
+        </article>
+      </div>
+        </section>
+      </section>
+
+      <div class="layout-resizer" id="layoutResizer" role="separator" aria-label="调整左侧编辑栏宽度" aria-orientation="vertical" tabindex="0"></div>
+
+      <section class="panel result-panel">
+        <div class="panel-title">
+          <span>2</span>
+          <div>
+            <h2>志愿方案</h2>
+            <p id="dataNotice">提交后显示冲刺、稳妥、保底三组，并给出来源和官方核对路径。</p>
+          </div>
+        </div>
+
+        <div class="actions">
+          <button class="secondary" type="button" id="copyButton" disabled="">复制完整方案</button>
+          <button class="secondary" type="button" id="downloadWishlistButton" disabled="">导出右侧80志愿表</button>
+          <a class="download-link" href="/api/recommend/export">下载志愿表模板</a>
+          <span id="copyStatus"></span>
+        </div>
+        <div id="copyFallback" class="copy-fallback hidden">
+          <textarea id="copyFallbackText" readonly="" aria-label="完整志愿方案文本"></textarea>
+        </div>
+
+        <div id="rankNotice" class="notice hidden"></div>
+        <div id="filterSummary" class="summary hidden"></div>
+        <div id="results" class="results-empty">请先填写左侧信息并生成方案。</div>
+
+        <section id="plannerWorkspace" class="planner-workspace hidden">
+          <div class="workspace-toolbar">
+            <div>
+              <strong>候选池</strong>
+              <span id="candidatePoolCount">0 个</span>
+            </div>
+            <div>
+              <strong>右侧志愿表</strong>
+              <span id="wishlistCount">0 / 80</span>
+            </div>
+            <div class="workspace-actions">
+              <button class="secondary compact-action" type="button" id="fillDefaultWishlistButton">填入推荐表</button>
+              <button class="secondary compact-action" type="button" id="clearWishlistButton">清空右侧</button>
+            </div>
+          </div>
+          <p class="form-note" id="wishlistActionStatus">生成后可从左侧候选池加入右侧志愿表，并在右侧调整顺序。</p>
+          <div class="planner-grid">
+            <section class="planner-column pool-column">
+              <div class="planner-column-title">
+                <h3>左侧候选池</h3>
+                <span>按冲稳保和分数段排列</span>
+              </div>
+              <div id="candidatePool" class="candidate-pool"></div>
+            </section>
+            <section class="planner-column wishlist-column">
+              <div class="planner-column-title">
+                <h3>右侧志愿表</h3>
+                <span>导出时保留这里的 80 个顺序</span>
+              </div>
+              <div id="wishlistBoard" class="wishlist-board"></div>
+            </section>
+          </div>
+        </section>
+        <div id="fillSummary"></div>
+
+        <section class="ai-box">
+          <h2>解释与核对提醒</h2>
+          <div id="aiAdvice" class="advice-empty">生成方案后显示。</div>
+        </section>
+
+        <section class="ai-box">
+          <h2>导入名单核验</h2>
+          <p class="subtitle">上传已有 CSV 名单后，系统只补充梯度、选科是否满足和风险提示；这不是右侧80志愿表导出。</p>
+          <div class="import-box">
+            <a class="download-link" href="/api/wishlist/template">下载 CSV 模板</a>
+            <input id="wishlistFile" type="file" accept=".csv">
+            <button class="secondary" type="button" id="annotateWishlistButton">导出导入名单核验表</button>
+            <span id="wishlistStatus"></span>
+          </div>
+        </section>
+      </section>
+    </main>
+
+    <div id="dataReviewModal" class="review-modal hidden" role="dialog" aria-modal="true" aria-labelledby="dataReviewTitle">
+      <div class="review-modal-card">
+        <div class="review-modal-heading">
+          <span class="warning-icon" aria-hidden="true">!</span>
+          <div>
+            <h2 id="dataReviewTitle">官方来源核对提醒</h2>
+            <p id="dataReviewModalText">AI 已自动整理官方投档线 23131 条，可以先用于筛选、排序和参考。正式填报前，请你回到官方来源再核对一遍。</p>
+          </div>
+        </div>
+        <p class="review-modal-note">正式填报前，请你点开每条志愿的官方来源，再核对年份、批次、选科要求、学费和专业备注。</p>
+        <div class="review-modal-actions">
+          <button class="secondary" type="button" id="reviewModalSourceButton">查看数据源</button>
+          <button class="primary" type="button" data-review-close="">我知道了</button>
+        </div>
+      </div>
+    </div>
+
+    <div id="appAlertModal" class="review-modal app-alert-modal" role="dialog" aria-modal="true" aria-labelledby="appAlertTitle">
+      <div class="review-modal-card">
+        <div class="review-modal-heading">
+          <span class="warning-icon" aria-hidden="true">!</span>
+          <div>
+            <h2 id="appAlertTitle">请先处理这个问题</h2>
+            <p id="appAlertText">这个分段跨了冲、稳、保区间，请拆成两段后再填写。比如 -10 到 +5，可以拆成 -10 到 0 和 1 到 +5。</p>
+          </div>
+        </div>
+        <div class="review-modal-actions">
+          <button class="primary" type="button" data-alert-close="">我知道了</button>
+        </div>
+      </div>
+    </div>
+
+    <footer>
+      <strong>重要提醒：</strong>
+      <span id="disclaimer">本工具只做浙江普通类志愿参考和官方来源核对辅助，不承诺录取，不替代浙江省正式填报系统。正式填报前请回到官方来源核对后再使用。</span>
+    </footer>
+
+    
+  
+
+</body><div id="codex-browser-sidebar-comments-root" style="position: fixed; inset: 0px; pointer-events: none; z-index: 2147483000;"></div></html>

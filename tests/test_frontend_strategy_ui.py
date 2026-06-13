@@ -13,6 +13,8 @@ class FrontendStrategyUiTests(unittest.TestCase):
 
     def test_strategy_settings_and_drag_workspace_are_present(self):
         for marker in [
+            'id="dataQualityPanel"',
+            'id="dataQualityMetrics"',
             'id="strategyModeRecommended"',
             'id="strategyModeCustom"',
             'id="candidateMultiplier"',
@@ -42,6 +44,35 @@ class FrontendStrategyUiTests(unittest.TestCase):
             "function downloadWishlistCsv",
         ]:
             self.assertIn(marker, self.js)
+
+    def test_data_quality_and_sample_count_ui_are_present(self):
+        for marker in [
+            'id="allowPrivateStatus"',
+            'id="allowCooperationStatus"',
+            "function renderDataQuality",
+            "function applySampleAvailability",
+            "majorMappingCoveragePercent",
+            "parseCompletionPercent",
+            "latestSyncAt",
+            "当前库无样本",
+        ]:
+            self.assertIn(marker, self.html + self.js)
+
+    def test_official_fields_are_shown_and_exported(self):
+        for marker in [
+            "function officialFieldsForDisplay",
+            "院校代码",
+            "专业代码",
+            "计划数",
+            "批次",
+            "选考要求",
+            "学费",
+            "备注",
+            "item.officialFields",
+        ]:
+            self.assertIn(marker, self.js)
+        for header in ["院校代码", "专业代码", "计划数", "批次", "选科要求", "学费", "备注"]:
+            self.assertIn(header, self.js)
 
     def test_wishlist_title_explains_the_80_limit_without_implying_full_count(self):
         self.assertIn("导出时保留这里的 80 个顺序", self.html)
@@ -89,7 +120,10 @@ class FrontendStrategyUiTests(unittest.TestCase):
         self.assertNotIn("不懂就保留", self.html + self.js)
 
     def test_rank_and_major_category_notes_are_plain_for_non_technical_users(self):
-        self.assertIn("不知道可以不填", self.html)
+        self.assertIn('placeholder="建议填写官方位次，不知道可不填"', self.html)
+        self.assertNotIn('<small class="field-help">不知道可不填</small>', self.html)
+        self.assertNotIn("用省教育考试院的一分一段位次更准", self.html)
+        self.assertNotIn("系统会按分数估算", self.html)
         self.assertIn('id="categoryCount"', self.html)
         self.assertIn("已选 0 个，不选表示不限", self.html)
         self.assertIn("categoryCount.textContent", self.js)
@@ -113,22 +147,16 @@ class FrontendStrategyUiTests(unittest.TestCase):
         for banned in ["人工复核", "人工逐条复核", "待人工校验", "待人工核验", "还没人工检查", "还没人工复核", "待核验"]:
             self.assertNotIn(banned, self.html + self.js)
 
-    def test_risk_preference_updates_recommended_strategy_without_touching_custom_mode(self):
-        for marker in [
-            "const recommendedStrategyBandsByRisk",
-            "均衡",
-            "稳妥",
-            "冲刺",
-            "function applyRecommendedStrategyFromRisk",
-            'state.strategy.mode !== "recommended"',
-            'riskPreference.addEventListener("change"',
-        ]:
-            self.assertIn(marker, self.js)
-        self.assertIn("aspire: 20, stable: 40, safe: 20", self.js)
-        self.assertIn("aspire: 10, stable: 45, safe: 25", self.js)
-        self.assertIn("aspire: 30, stable: 40, safe: 10", self.js)
+    def test_direction_and_risk_controls_are_hidden_but_keep_default_values(self):
+        self.assertNotIn("方向分类", self.html)
+        self.assertNotIn("风险偏好", self.html)
+        self.assertNotIn('<select id="directionType"', self.html)
+        self.assertNotIn('<select id="riskPreference"', self.html)
+        self.assertIn('<input id="directionType" name="directionType" type="hidden" value="综合类" />', self.html)
+        self.assertIn('<input id="riskPreference" name="riskPreference" type="hidden" value="均衡" />', self.html)
+        self.assertIn("const recommendedStrategyBandsByRisk", self.js)
+        self.assertIn("function applyRecommendedStrategyFromRisk", self.js)
         self.assertIn("payload.strategy = buildStrategyPayload();", self.js)
-        self.assertNotIn('if (state.strategy.mode === "custom") {\n    payload.strategy = buildStrategyPayload();\n  }', self.js)
 
     def test_new_strategy_band_starts_blank_and_can_infer_tier_from_score_range(self):
         self.assertIn("function inferTierFromRange", self.js)

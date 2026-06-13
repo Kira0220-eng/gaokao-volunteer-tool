@@ -1,0 +1,868 @@
+<!doctype html>
+<html lang="zh-CN">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>AI高考志愿工具内容交付包</title>
+    <style>
+      :root {
+        --ink: #172033;
+        --muted: #657086;
+        --paper: #f6f8fb;
+        --card: #ffffff;
+        --line: #dbe2ee;
+        --blue: #2563eb;
+        --teal: #0f766e;
+        --amber: #b45309;
+        --red: #b91c1c;
+        --green: #15803d;
+        --shadow: 0 18px 40px rgba(28, 40, 68, 0.12);
+      }
+
+      * {
+        box-sizing: border-box;
+      }
+
+      body {
+        margin: 0;
+        color: var(--ink);
+        background:
+          linear-gradient(180deg, rgba(37, 99, 235, 0.08), transparent 360px),
+          repeating-linear-gradient(90deg, rgba(23, 32, 51, 0.03) 0 1px, transparent 1px 72px),
+          var(--paper);
+        font-family: "Microsoft YaHei", "PingFang SC", "Noto Sans CJK SC", sans-serif;
+        line-height: 1.75;
+      }
+
+      header {
+        padding: 48px 24px 28px;
+        border-bottom: 1px solid var(--line);
+        background: rgba(255, 255, 255, 0.82);
+        backdrop-filter: blur(10px);
+      }
+
+      .wrap {
+        width: min(1180px, calc(100% - 32px));
+        margin: 0 auto;
+      }
+
+      .eyebrow {
+        margin: 0 0 12px;
+        color: var(--blue);
+        font-weight: 700;
+        letter-spacing: 0;
+      }
+
+      h1 {
+        margin: 0;
+        max-width: 880px;
+        font-size: clamp(30px, 5vw, 58px);
+        line-height: 1.08;
+        letter-spacing: 0;
+      }
+
+      .subtitle {
+        max-width: 760px;
+        margin: 18px 0 0;
+        color: var(--muted);
+        font-size: 18px;
+      }
+
+      nav {
+        position: sticky;
+        top: 0;
+        z-index: 10;
+        border-bottom: 1px solid var(--line);
+        background: rgba(246, 248, 251, 0.92);
+        backdrop-filter: blur(12px);
+      }
+
+      nav .wrap {
+        display: flex;
+        gap: 10px;
+        overflow-x: auto;
+        padding: 12px 0;
+      }
+
+      nav a,
+      button {
+        min-height: 40px;
+        border: 1px solid var(--line);
+        border-radius: 8px;
+        background: var(--card);
+        color: var(--ink);
+        padding: 8px 14px;
+        font: inherit;
+        font-weight: 700;
+        text-decoration: none;
+        cursor: pointer;
+        white-space: nowrap;
+      }
+
+      button.primary,
+      nav a:hover {
+        border-color: var(--blue);
+        background: var(--blue);
+        color: #fff;
+      }
+
+      main {
+        padding: 34px 0 70px;
+      }
+
+      section.block {
+        margin: 0 0 28px;
+        padding: 28px;
+        border: 1px solid var(--line);
+        border-radius: 8px;
+        background: rgba(255, 255, 255, 0.9);
+        box-shadow: var(--shadow);
+      }
+
+      h2 {
+        margin: 0 0 16px;
+        font-size: 26px;
+        line-height: 1.25;
+      }
+
+      h3 {
+        margin: 24px 0 10px;
+        font-size: 19px;
+      }
+
+      .grid {
+        display: grid;
+        grid-template-columns: repeat(3, 1fr);
+        gap: 14px;
+      }
+
+      .mini-card {
+        border: 1px solid var(--line);
+        border-radius: 8px;
+        padding: 16px;
+        background: #fff;
+      }
+
+      .mini-card strong {
+        display: block;
+        margin-bottom: 8px;
+        font-size: 18px;
+      }
+
+      .tag {
+        display: inline-flex;
+        align-items: center;
+        min-height: 28px;
+        margin: 0 8px 8px 0;
+        padding: 2px 9px;
+        border-radius: 999px;
+        background: #e8f0ff;
+        color: #1d4ed8;
+        font-size: 13px;
+        font-weight: 700;
+      }
+
+      .timeline {
+        display: grid;
+        gap: 14px;
+      }
+
+      .beat {
+        display: grid;
+        grid-template-columns: 118px minmax(180px, 260px) 1fr;
+        gap: 16px;
+        padding: 18px;
+        border: 1px solid var(--line);
+        border-radius: 8px;
+        background: #fff;
+      }
+
+      .beat img,
+      .inline-figure img {
+        display: block;
+        width: 100%;
+        aspect-ratio: 16 / 9;
+        object-fit: cover;
+        border-radius: 8px;
+        border: 1px solid var(--line);
+        background: #eef2f7;
+      }
+
+      .inline-figure {
+        margin: 18px 0;
+      }
+
+      .inline-figure figcaption {
+        margin-top: 8px;
+        color: var(--muted);
+        font-size: 14px;
+      }
+
+      .time {
+        color: var(--blue);
+        font-weight: 800;
+      }
+
+      .beat p,
+      .mini-card p,
+      .article p,
+      .script-full p {
+        margin: 0 0 12px;
+      }
+
+      .copy-row {
+        display: flex;
+        align-items: center;
+        gap: 12px;
+        flex-wrap: wrap;
+        margin: 14px 0 18px;
+      }
+
+      .status {
+        color: var(--green);
+        font-weight: 700;
+      }
+
+      .article,
+      .script-full {
+        max-height: 720px;
+        overflow: auto;
+        padding: 20px;
+        border: 1px solid var(--line);
+        border-radius: 8px;
+        background: #fff;
+      }
+
+      .article-title {
+        margin-top: 0;
+        font-size: 26px;
+        line-height: 1.35;
+      }
+
+      .warning {
+        border-left: 5px solid var(--red);
+        padding: 14px 16px;
+        background: #fff5f5;
+        color: #7f1d1d;
+      }
+
+      .materials {
+        display: grid;
+        grid-template-columns: repeat(2, 1fr);
+        gap: 14px;
+      }
+
+      .image-wall {
+        display: grid;
+        grid-template-columns: repeat(3, 1fr);
+        gap: 14px;
+      }
+
+      .image-card {
+        overflow: hidden;
+        border: 1px solid var(--line);
+        border-radius: 8px;
+        background: #fff;
+      }
+
+      .image-card img {
+        display: block;
+        width: 100%;
+        aspect-ratio: 16 / 9;
+        object-fit: cover;
+        background: #eef2f7;
+      }
+
+      .image-card div {
+        padding: 14px;
+      }
+
+      .image-card strong {
+        display: block;
+        margin-bottom: 6px;
+      }
+
+      footer {
+        padding: 28px 0 46px;
+        color: var(--muted);
+        border-top: 1px solid var(--line);
+      }
+
+      @media (max-width: 820px) {
+        .grid,
+        .materials {
+          grid-template-columns: 1fr;
+        }
+
+        .image-wall {
+          grid-template-columns: 1fr;
+        }
+
+        .beat {
+          grid-template-columns: 1fr;
+        }
+
+        section.block {
+          padding: 20px;
+        }
+      }
+    </style>
+  </head>
+  <body>
+    <header>
+      <div class="wrap">
+        <p class="eyebrow">内容交付包 · B站脚本 + 公众号长文 + 发布清单</p>
+        <h1>AI高考志愿辅助工具，真实共创版内容方案</h1>
+        <p class="subtitle">
+          这不是把工具包装成神器，而是用一个普通人下场做项目的视角，讲清楚高考志愿填报的信息差、AI能帮什么、不能越过什么边界。
+        </p>
+      </div>
+    </header>
+
+    <nav>
+      <div class="wrap">
+        <a href="#overview">交付概览</a>
+        <a href="#titles">标题库</a>
+        <a href="#timeline">视频时间轴</a>
+        <a href="#article">公众号正文</a>
+        <a href="#publish">公众号排版版</a>
+        <a href="#images">参考图片</a>
+        <a href="#materials">素材清单</a>
+        <a href="#compliance">合规提醒</a>
+      </div>
+    </nav>
+
+    <main class="wrap">
+      <section class="block" id="overview">
+        <h2>交付概览</h2>
+        <div class="grid">
+          <div class="mini-card">
+            <strong>10分钟B站视频</strong>
+            <p>完整口播、分镜、字幕、画面提示和60秒切片脚本，主打真实、克制、不卖焦虑。</p>
+          </div>
+          <div class="mini-card">
+            <strong>公众号完整文章</strong>
+            <p>可直接复制发布，文章从家长真实焦虑切入，讲工具逻辑、边界、不足和后续计划。</p>
+          </div>
+          <div class="mini-card">
+            <strong>可视化交付页</strong>
+            <p>集中查看时间轴、标题库、正文、素材清单和合规检查，方便后续继续替换真实截图。</p>
+          </div>
+        </div>
+      </section>
+
+      <section class="block" id="titles">
+        <h2>标题库</h2>
+        <div class="copy-row">
+          <button class="primary" data-copy-target="titleList">复制标题库</button>
+          <span class="status" id="titleListStatus"></span>
+        </div>
+        <div id="titleList">
+          <p><span class="tag">推荐</span>我做了一个AI高考志愿辅助工具，但第一条规则是：别信它能决定命运</p>
+          <p>高考志愿最吓人的不是分数，是信息差</p>
+          <p>用AI做高考志愿填报工具，我越做越觉得要克制</p>
+          <p>我想做一个免费的高考志愿参考网页，给家长少一点焦虑</p>
+          <p>高考志愿到底能不能交给AI？我自己做了一个工具试了试</p>
+          <p>分数出来以后，普通家庭到底怎么填志愿？</p>
+          <p>大数据筛学校，AI讲人话，这可能是我最想认真做的小工具</p>
+          <p>不承诺结果，不代填报，我只是想把志愿填报变得没那么吓人</p>
+        </div>
+      </section>
+
+      <section class="block" id="timeline">
+        <h2>10分钟视频时间轴</h2>
+        <div class="copy-row">
+          <button class="primary" data-copy-target="scriptFull">复制完整视频脚本</button>
+          <span class="status" id="scriptFullStatus"></span>
+        </div>
+        <div class="timeline">
+          <div class="beat">
+            <div class="time">0:00-0:20</div>
+            <img src="images/image-06-video-cover.png" alt="视频封面参考图" />
+            <div>
+              <strong>开头钩子</strong>
+              <p>分数出来以后，很多家庭最慌的不是考了多少分，而是下一步到底怎么选。直接亮明：这个工具不是神器，只做辅助参考。</p>
+            </div>
+          </div>
+          <div class="beat">
+            <div class="time">0:20-1:10</div>
+            <img src="images/image-01-family-desk.png" alt="家庭资料场景参考图" />
+            <div>
+              <strong>为什么想做</strong>
+              <p>讲家长面对分数、位次、投档线、专业、城市和学费时的信息叠加压力，建立共情。</p>
+            </div>
+          </div>
+          <div class="beat">
+            <div class="time">1:10-2:00</div>
+            <img src="images/image-03-data-ai-flow.png" alt="数据加AI流程参考图" />
+            <div>
+              <strong>一句话介绍工具</strong>
+              <p>数据引擎负责筛范围，AI引擎负责讲人话，不让AI凭空决定学校。</p>
+            </div>
+          </div>
+          <div class="beat">
+            <div class="time">2:00-3:10</div>
+            <img src="images/image-02-tool-ui.png" alt="工具输入页面参考图" />
+            <div>
+              <strong>演示输入</strong>
+              <p>用虚拟考生输入分数、位次、选科、城市偏好、专业偏好，强调位次优先和估算位次的限制。</p>
+            </div>
+          </div>
+          <div class="beat">
+            <div class="time">3:10-4:30</div>
+            <img src="images/image-04-tier-cards.png" alt="冲稳保结果卡片参考图" />
+            <div>
+              <strong>冲稳保分层</strong>
+              <p>解释冲不是乱冲，稳不是随便稳，保不是越低越好。工具省时间，不省判断。</p>
+            </div>
+          </div>
+          <div class="beat">
+            <div class="time">4:30-5:50</div>
+            <img src="images/image-03-data-ai-flow.png" alt="AI解释流程参考图" />
+            <div>
+              <strong>AI个性化解读</strong>
+              <p>AI做解释员，不做裁判。它提醒专业方向、调剂、体检、学费、单科要求等风险。</p>
+            </div>
+          </div>
+          <div class="beat">
+            <div class="time">5:50-6:50</div>
+            <img src="images/image-05-disclaimer.png" alt="免责声明参考图" />
+            <div>
+              <strong>免责声明</strong>
+              <p>讲清楚免责声明不是形式，是底线。所有建议最终以考试院和高校官方信息为准。</p>
+            </div>
+          </div>
+          <div class="beat">
+            <div class="time">6:50-7:50</div>
+            <img src="images/image-07-filter-board.png" alt="专业筛选规划参考图" />
+            <div>
+              <strong>项目不足</strong>
+              <p>承认数据源、AI边界、页面体验还要继续打磨，避免把原型讲成成熟产品。</p>
+            </div>
+          </div>
+          <div class="beat">
+            <div class="time">7:50-8:50</div>
+            <img src="images/image-05-disclaimer.png" alt="官方核对提醒参考图" />
+            <div>
+              <strong>家长怎么用</strong>
+              <p>把工具当第一轮筛选器，生成清单以后再去官方渠道核对。</p>
+            </div>
+          </div>
+          <div class="beat">
+            <div class="time">8:50-10:10</div>
+            <img src="images/image-06-video-cover.png" alt="结尾封面参考图" />
+            <div>
+              <strong>免费初心和结尾</strong>
+              <p>强调第一轮信息整理应该低门槛，邀请观众评论最头疼的问题，后续迭代。</p>
+            </div>
+          </div>
+        </div>
+
+        <h3>完整视频脚本正文</h3>
+        <div class="script-full" id="scriptFull">
+          <p>分数出来以后，很多家庭最慌的其实不是考了多少分。</p>
+          <p>是下一步。</p>
+          <p>这个分数到底能去哪里？冲一冲会不会滑档？稳一点会不会浪费分？保底到底要保到什么程度？专业是不是以后好就业？</p>
+          <p>说实话，这些问题放在一起，别说家长，很多成年人第一次看都会头大。</p>
+          <p>所以我最近做了一个小工具，一个AI高考志愿辅助网页。</p>
+          <p>但我先把最重要的话说在前面，它不是神器，也不可能替你决定人生。</p>
+          <p>它只做一件事，把混乱的信息整理得更像人能看懂的东西。</p>
+          <p>我想做这个东西，是因为我发现高考志愿这个事很奇怪。它明明是一个非常重要的选择，但很多普通家庭真正能用上的信息，反而特别碎。</p>
+          <p>你要看分数，要看位次，要看往年投档线，要看专业组，要看选科要求，还要看城市、学费、体检限制、单科要求。</p>
+          <p>每一个词单独拎出来都不难。但它们叠在一起，就会变成一种很窒息的东西。</p>
+          <p>尤其是家长。很多家长不是不认真，他们可能比谁都认真。只是信息太散了，规则又太多了，最后很容易到处问人，或者被各种看起来很专业的工具、直播、付费咨询牵着走。</p>
+          <p>我不是说这些都不好。我只是觉得，中间应该有一个更轻一点的东西，先帮普通家庭把第一轮筛选做出来。</p>
+          <p>这个工具的逻辑很简单。用户输入几个信息，比如省份、分数、位次、选科、城市偏好、专业偏好。</p>
+          <p>系统先用历年投档数据做第一轮匹配，把学校和专业分成冲刺、稳妥、保底三组。然后再让AI做一件AI比较适合做的事，用人话解释。</p>
+          <p>你可以把它理解成两个引擎。第一个引擎是数据，它负责别乱来。第二个引擎是AI，它负责讲清楚。</p>
+          <p>比如我们拿一个虚拟例子。注意，是虚拟例子，不是真实考生。假设一个浙江普通类考生，分数600分，位次大概25000名，选科偏物理，专业想看计算机或者工科，城市不做特别限制。</p>
+          <p>正常情况下，家长要自己去查一分一段表，查往年投档线，再把学校和专业一个个拎出来比。我的想法是，第一步先别急着判断好坏，先把信息放进一个框里。</p>
+          <p>如果暂时没有位次，也可以先用分数估一个大概位次，但这个地方一定要提示清楚。估算就是估算，只能临时参考。真正填报前，还是要拿官方一分一段表重新算。</p>
+          <p>点生成以后，第一块出来的是冲稳保。冲，不是乱冲。稳，也不是随便稳。保，更不是越低越好。</p>
+          <p>工具里会先按往年最低位次和当前位次做一个粗分层。往年录取位次比你更靠前一点，它可能放到冲刺。往年位次和你接近，它可能放到稳妥。往年位次比你靠后比较多，它可能放到保底。</p>
+          <p>但这里要注意，我说的是可能。因为每一年招生计划、专业热度、选科要求都会变，所以它只能给你一个第一轮参考。</p>
+          <p>真正要填志愿的时候，还要回到官方考试院和学校招生章程里核对。工具可以帮你节省时间，但不能帮你省掉判断。</p>
+          <p>第二块是AI建议。纯表格的问题是，它给你很多数据，但不解释。纯AI的问题是，如果没有数据约束，它很容易说得很像那么回事，但其实可能不靠谱。</p>
+          <p>所以我不想让AI直接决定学校。我更希望AI做解释员。</p>
+          <p>它看到你的分数、位次、选科、城市偏好、专业偏好以后，帮你把话说清楚。比如这个位置，应该更重视学校层次，还是更重视专业适配。比如你想学计算机，但分数刚好卡在某个区间，那是不是也可以看看电子信息、自动化、数据科学、软件工程这类相邻方向。</p>
+          <p>AI不应该替你拍板。AI更适合把你没想到的问题摆出来。</p>
+          <p>做到这里，我反而越来越觉得，免责声明不是走形式。它是这个工具的底线。</p>
+          <p>高考志愿不是买个小东西，不喜欢可以退。它影响的是一个学生接下来几年去哪里生活，学什么专业，遇到什么人。</p>
+          <p>所以我不想在页面上写那些承诺式、绝对化的录取话术。这些话听起来爽，但不负责任。</p>
+          <p>我更愿意把页面底部固定写清楚。本工具仅基于公开历史数据与AI生成内容提供参考，不替代官方考试院填报系统和高校招生章程，最终填报请以各省教育考试院及高校官方信息为准。</p>
+          <p>这个项目现在还不完美。第一，数据源要继续做。第二，AI建议要克制。第三，体验还要继续打磨。</p>
+          <p>但我觉得这个方向是值得做的。因为它不是为了炫技。它解决的是一个很现实的问题，普通家庭面对一堆信息的时候，能不能先有一个不那么慌的起点。</p>
+          <p>如果你是家长，或者你家里今年有人要填志愿，我建议你把这类工具当成第一轮筛选器。</p>
+          <p>不要一上来就问它，我孩子能不能上某某大学。更好的问法是，我这个位次附近，有哪些学校和专业值得列入备选？哪些是冲刺，哪些是稳妥，哪些是保底？这些学校里，有没有学费、体检、单科、选科方面需要特别注意的地方？</p>
+          <p>工具给你的是地图草稿。真正走路，还是要你自己看路牌。</p>
+          <p>我现在更想把它做成一个轻量、免费、没有广告的网页。不是因为我多伟大，而是因为我觉得高考志愿这件事，至少第一轮信息整理，不应该一上来就把普通家庭挡在付费墙外面。</p>
+          <p>如果它能让一个家长少开十几个网页，少熬一个晚上，少一点完全不知道从哪里下手的焦虑，我觉得就已经挺值得了。</p>
+          <p>后面我会继续把这个工具做下去。如果你对这个工具感兴趣，可以在评论区告诉我，你最想让它解决哪个问题。</p>
+          <p>高考志愿填报，不应该被神化，也不应该被恐吓。我们能做的，是把信息差磨平一点。哪怕只是一点。</p>
+        </div>
+      </section>
+
+      <section class="block" id="article">
+        <h2>公众号完整文章</h2>
+        <div class="copy-row">
+          <button class="primary" data-copy-target="articleFull">复制公众号文章</button>
+          <span class="status" id="articleFullStatus"></span>
+        </div>
+        <article class="article" id="articleFull">
+          <h3 class="article-title">我做了一个AI高考志愿辅助工具，但越做越觉得，这件事不能被说成神器</h3>
+          <p>分数出来以后，很多家庭会进入一个很奇怪的状态。</p>
+          <p>不是开心，也不是难过。</p>
+          <p>是悬着。</p>
+          <p>孩子考了一个还不错的分数，家里人围着电脑坐下来，打开一分一段表，打开往年投档线，打开学校官网，打开招生计划书。</p>
+          <p>然后所有人突然安静。</p>
+          <p>因为大家发现，真正难的不是知道自己考了多少分。</p>
+          <p>真正难的是，接下来到底该怎么选。</p>
+          <p>这个分数能去哪里？这个位次算不算亏？冲一冲会不会滑档？稳一点会不会浪费？保底到底要保到什么程度？这个专业名字听起来不错，实际学什么？以后能干什么？会不会有体检限制、单科要求、学费压力、转专业限制？</p>
+          <p>一个问题接一个问题。每个问题单独看，好像都能查。但它们叠在一起，就变成了一种很真实的焦虑。</p>
+          <p>我这段时间就在想，能不能做一个很轻的小工具，先别说替谁决定人生，也别说那些承诺录取结果的话，就只做一件朴素的事。</p>
+          <p>帮普通家庭把第一轮信息整理出来。</p>
+          <p>于是我开始做一个AI高考志愿辅助网页。</p>
+          <p>我给它定的第一条规则，不是智能，也不是酷。</p>
+          <p>是克制。</p>
+          <p>因为高考志愿这件事太特殊了。它不是买一件东西，不喜欢可以退。它关系到一个学生接下来几年在哪里生活，学什么专业，遇到什么老师和同学，甚至会影响很长一段时间里他怎么看待自己。</p>
+          <p>所以我越做越觉得，这类工具最不应该做的，就是把自己包装成神。</p>
+          <p>它不能说我来替你填。它不能说你一定能上。它不能用一种特别笃定的语气，去掩盖数据和现实里的不确定。</p>
+          <p>它应该更像一个耐心一点的整理员。</p>
+          <p>把分散的信息拿过来，排整齐，标出重点，再提醒你，最后还是要回到官方考试院和高校招生章程里核对。</p>
+          <p>说到这里，可能有朋友会问，那AI到底能帮什么？</p>
+          <p>我自己的理解是，高考志愿这件事里，AI不适合当裁判。</p>
+          <p>AI更适合当解释员。</p>
+          <p>为什么这么说？</p>
+          <p>因为志愿填报真正可靠的底座，不是AI凭空生成的一段话，而是历年数据。</p>
+          <p>比如近几年的投档分数线，最低位次，招生计划，选科要求，专业组变化。这些东西是硬信息。一个考生的分数和位次放进去，先要做的是匹配，而不是想象。</p>
+          <p>所以我这个工具的第一层逻辑，是数据。</p>
+          <p>用户输入省份、分数、位次、选科、城市偏好、专业偏好以后，系统先根据往年投档数据做第一轮筛选。</p>
+          <p>大概分成三类。</p>
+          <p>冲刺，稳妥，保底。</p>
+          <p>但这里我要说得特别清楚，冲不是乱冲，稳不是随便稳，保也不是越低越好。</p>
+          <p>所谓冲刺，是往年录取位次比你现在的位置更靠前一些，可能有机会，但风险更高。</p>
+          <p>所谓稳妥，是往年录取位次和你比较接近，可以作为主要备选。</p>
+          <p>所谓保底，是往年录取位次比你靠后比较多，用来降低整体风险。</p>
+          <p>这只是第一层粗筛。</p>
+          <p>它的价值不是替你拍板，而是先把一大堆看不完的信息，压缩成一份可以继续讨论的清单。</p>
+          <p>你可以想象一下，一个家长原本要开十几个网页，来回复制学校名字、专业名字、最低位次，还要担心自己看漏了。</p>
+          <p>现在工具先给他一张表。</p>
+          <p>这张表不等于答案。</p>
+          <p>但它能让讨论开始。</p>
+          <p>这就很重要。</p>
+          <p>因为很多普通家庭真正痛苦的地方，不是最后做不了选择，而是一开始根本不知道从哪里下手。</p>
+          <p>有了第一轮数据清单以后，AI才进入第二层。</p>
+          <p>它不负责说你就报这个。</p>
+          <p>它负责把话讲清楚。</p>
+          <p>比如，一个考生填了计算机方向，系统发现他的位次附近不仅有计算机，也有软件工程、电子信息、自动化、数据科学这些相邻方向。</p>
+          <p>AI可以提醒他，不要只盯着一个专业名字，可以把相近专业一起看。</p>
+          <p>再比如，有些专业名字听起来很热门，但课程内容、培养方向、就业路径和家长想象的不完全一样。</p>
+          <p>AI可以提醒，报之前去学校官网查培养方案，看看核心课程到底是什么。</p>
+          <p>再比如，城市偏好、学费预算、是否接受民办、是否接受中外合作，这些都不是小事。</p>
+          <p>很多时候，志愿填报不是单纯比学校排名。</p>
+          <p>它是在分数、位次、专业、城市、家庭预算、个人性格之间找一个相对能接受的平衡。</p>
+          <p>这件事很难完全自动化。</p>
+          <p>但它可以被解释得更清楚一点。</p>
+          <p>我觉得这就是AI在这里最舒服的位置。</p>
+          <p>不越界。</p>
+          <p>不装神。</p>
+          <p>把复杂的话说成人话。</p>
+          <p>当然，做到这里，我反而更想把这个项目的不足说清楚。</p>
+          <p>它现在还不是一个可以无脑相信的成熟产品。</p>
+          <p>第一，数据源要继续打磨。</p>
+          <p>高考志愿工具的核心不是页面多漂亮，也不是AI文案多华丽，而是数据要可信。投档线、最低位次、选科要求、招生计划，这些东西只要错一点，后面建议写得再好都没有意义。</p>
+          <p>所以正式使用前，数据必须来自公开、可靠、可追溯的来源，还要做人工校验。</p>
+          <p>第二，AI建议要有边界。</p>
+          <p>AI很擅长把话说得完整，也很擅长把一句不确定的话说得像确定。</p>
+          <p>这恰恰是风险。</p>
+          <p>所以提示词里要明确限制，不能给确定性录取承诺，不能承诺录取概率，不能替代官方信息。它可以提醒风险，可以提供分析框架，但不能装成招生办。</p>
+          <p>第三，用户体验还要继续改。</p>
+          <p>比如生成出来的志愿表，怎么复制到文档里更清楚；冲稳保的数量怎么控制；风险提示怎么放在最显眼的位置；手机上看表格会不会太挤；家长第一次打开页面，会不会一眼知道怎么填。</p>
+          <p>这些都不是小细节。</p>
+          <p>工具能不能真的帮到人，往往就卡在这些地方。</p>
+          <p>我现在更倾向于把它做成一个很轻的网页。</p>
+          <p>不用下载，不用安装，手机和电脑打开就能用。</p>
+          <p>页面也不要复杂。</p>
+          <p>输入区就保留最关键的几项，分数、位次、选科、城市偏好、专业偏好。</p>
+          <p>输出区也不要搞得很玄。</p>
+          <p>先给冲稳保清单，再给AI分析，再给风险提示，再给一键复制。</p>
+          <p>底部固定放免责声明。</p>
+          <p>本工具仅基于公开历史数据与AI生成内容提供参考，不替代官方考试院填报系统和高校招生章程，最终填报请以各省教育考试院及高校官方信息为准。</p>
+          <p>这句话看起来不性感。</p>
+          <p>但我觉得它必须一直在那里。</p>
+          <p>因为这类产品真正要争取的，不是让用户觉得它无所不能。</p>
+          <p>而是让用户知道，它到底能做什么，不能做什么。</p>
+          <p>我也理解，有些人会说，家长最后要的就是确定性。你不给确定性，那有什么用？</p>
+          <p>这个问题我想了很久。</p>
+          <p>我的答案可能有点不讨巧。</p>
+          <p>我觉得在高考志愿这件事上，假的确定性比没有确定性更危险。</p>
+          <p>因为现实本来就会变化。</p>
+          <p>招生计划会变，专业热度会变，同分考生会变，政策规则会变，学校专业组也可能调整。</p>
+          <p>如果一个工具把这些变化全都抹平，然后告诉你，放心，照着填就行。</p>
+          <p>听起来很爽。</p>
+          <p>但我不敢这么做。</p>
+          <p>我更愿意给的是另一种东西。</p>
+          <p>不是确定答案。</p>
+          <p>而是清楚路径。</p>
+          <p>第一步，用位次和历年数据做初筛。</p>
+          <p>第二步，把学校和专业分成冲稳保。</p>
+          <p>第三步，让AI解释为什么这样分，有哪些风险。</p>
+          <p>第四步，用户拿着清单去官方渠道核对。</p>
+          <p>第五步，家庭根据孩子兴趣、城市、预算、未来规划再做取舍。</p>
+          <p>它慢一点。</p>
+          <p>但它更诚实。</p>
+          <p>说实话，我做这个项目，也不是因为自己多懂高考志愿。</p>
+          <p>恰恰相反，是因为我越看越发现，这里面的信息差太厚了。</p>
+          <p>有些家庭能找到专业老师，能买很贵的咨询，能把政策一点点拆开。</p>
+          <p>但也有很多家庭，只能靠搜索、短视频、亲戚朋友的建议，还有各种零散表格。</p>
+          <p>他们不是不努力。</p>
+          <p>他们只是缺一个低门槛的起点。</p>
+          <p>如果一个免费的小工具，能让他们先知道自己大概在哪个区间，先知道哪些学校可以列入备选，先知道哪些风险点要查。</p>
+          <p>哪怕最后它只减少了一个晚上的焦虑。</p>
+          <p>我也觉得值得。</p>
+          <p>当然，我也不想把这个工具讲得太高尚。</p>
+          <p>它就是一个小项目。</p>
+          <p>它会有不完善，会有数据要补，会有体验要改，也会有很多我现在还没想到的问题。</p>
+          <p>但我愿意把这个过程公开出来。</p>
+          <p>一方面是希望真的有需要的人能用上。</p>
+          <p>另一方面也是想看看，AI工具能不能用在一些特别普通、特别具体、但又真的有用的地方。</p>
+          <p>不是每个AI项目都要改变世界。</p>
+          <p>有时候，能帮一个家长少开十几个网页，能让一个学生在填志愿前多问几个正确的问题，就已经挺好了。</p>
+          <p>如果你家里今年刚好有人要填志愿，我建议你不管用不用我的工具，都先记住一个原则。</p>
+          <p>不要只看分数。</p>
+          <p>一定要看位次。</p>
+          <p>不要只看学校名字。</p>
+          <p>一定要看专业、城市、学费、选科、体检、单科要求。</p>
+          <p>不要只听一个工具、一个老师、一个亲戚的建议。</p>
+          <p>一定要回到官方考试院和高校招生章程里核对。</p>
+          <p>工具可以帮你整理信息。</p>
+          <p>但最终做决定的人，还是你们自己。</p>
+          <p>这不是一句甩锅的话。</p>
+          <p>这是对这件事最基本的尊重。</p>
+          <p>我后面会继续把这个AI高考志愿辅助工具做下去。</p>
+          <p>接下来最重要的，是把数据源校验、页面体验、一键复制志愿表、风险提示这些地方继续补完整。</p>
+          <p>如果你也对这个方向感兴趣，可以告诉我，你在填志愿这件事上最头疼的问题是什么。</p>
+          <p>是不知道怎么分冲稳保？</p>
+          <p>是不知道专业到底学什么？</p>
+          <p>是不知道位次怎么用？</p>
+          <p>还是不知道怎么查官方招生章程？</p>
+          <p>我会把这些真实问题整理进后续版本里。</p>
+          <p>最后还是那句话。</p>
+          <p>高考志愿填报，不应该被神化，也不应该被恐吓。</p>
+          <p>我们能做的，是把信息差磨平一点。</p>
+          <p>哪怕只是一点。</p>
+          <p>也很好。</p>
+        </article>
+      </section>
+
+      <section class="block" id="publish">
+        <h2>公众号排版版</h2>
+        <p class="subtitle">这一版更适合直接复制到公众号后台，已经加入小标题、加粗重点和配图位置提示。</p>
+        <div class="copy-row">
+          <button class="primary" data-copy-target="publishArticle" data-copy-mode="rich">复制公众号排版稿</button>
+          <span class="status" id="publishArticleStatus"></span>
+        </div>
+        <article class="article" id="publishArticle">
+          <h3 class="article-title">我做了一个AI高考志愿辅助工具，但越做越觉得，这件事不能被说成神器</h3>
+          <p><strong>建议摘要：</strong>它不是替你决定人生的工具。它更像一个整理员，把分数、位次、专业、城市和风险点先摆清楚。</p>
+          <figure class="inline-figure">
+            <img src="images/image-06-video-cover.png" alt="公众号封面参考图" />
+            <figcaption>封面配文：不是替谁决定人生，而是先把分数、位次、专业和风险点摆清楚。</figcaption>
+          </figure>
+          <h3>分数出来以后，真正难的是下一步</h3>
+          <p>分数出来以后，很多家庭会进入一个很奇怪的状态。</p>
+          <p>不是开心，也不是难过。</p>
+          <p>是悬着。</p>
+          <p>孩子考了一个还不错的分数，家里人围着电脑坐下来，打开一分一段表，打开往年投档线，打开学校官网，打开招生计划书。</p>
+          <p>然后所有人突然安静。</p>
+          <p>因为大家发现，真正难的不是知道自己考了多少分。</p>
+          <p><strong>真正难的是，接下来到底该怎么选。</strong></p>
+          <p>这个分数能去哪里？这个位次算不算亏？冲一冲会不会滑档？稳一点会不会浪费？保底到底要保到什么程度？这个专业名字听起来不错，实际学什么？以后能干什么？会不会有体检限制、单科要求、学费压力、转专业限制？</p>
+          <figure class="inline-figure">
+            <img src="images/image-01-family-desk.png" alt="家长和学生面对志愿资料" />
+            <figcaption>配图1：很多家庭不是不认真，只是第一次面对这么多规则和表格，真的会不知道从哪里下手。</figcaption>
+          </figure>
+          <p>我这段时间就在想，能不能做一个很轻的小工具，先别说替谁决定人生，也别说那些承诺录取结果的话，就只做一件朴素的事。</p>
+          <p><strong>帮普通家庭把第一轮信息整理出来。</strong></p>
+          <p>于是我开始做一个AI高考志愿辅助网页。</p>
+          <p>我给它定的第一条规则，不是智能，也不是酷。</p>
+          <p><strong>是克制。</strong></p>
+          <p>因为高考志愿这件事太特殊了。它不是买一件东西，不喜欢可以退。它关系到一个学生接下来几年在哪里生活，学什么专业，遇到什么老师和同学，甚至会影响很长一段时间里他怎么看待自己。</p>
+          <p><strong>它应该更像一个耐心一点的整理员。</strong></p>
+          <h3>AI不该当裁判，它更适合当解释员</h3>
+          <p>说到这里，可能有朋友会问，那AI到底能帮什么？</p>
+          <p>我自己的理解是，高考志愿这件事里，AI不适合当裁判。</p>
+          <p><strong>AI更适合当解释员。</strong></p>
+          <p>因为志愿填报真正可靠的底座，不是AI凭空生成的一段话，而是历年数据。</p>
+          <p>用户输入省份、分数、位次、选科、城市偏好、专业偏好以后，系统先根据往年投档数据做第一轮筛选。</p>
+          <p><strong>冲刺，稳妥，保底。</strong></p>
+          <p>但这里我要说得特别清楚，冲不是乱冲，稳不是随便稳，保也不是越低越好。</p>
+          <p>【配图2：三列结果卡片，分别写“冲刺”“稳妥”“保底”，卡片里有学校、专业、最低位次、风险提示等字段。】</p>
+          <figure class="inline-figure">
+            <img src="images/image-04-tier-cards.png" alt="冲刺稳妥保底结果卡片" />
+            <figcaption>配图2：冲稳保不是一句口号，它应该被拆成可核对、可讨论、可回到官方信息验证的清单。</figcaption>
+          </figure>
+          <p><strong>这张表不等于答案。</strong></p>
+          <p>但它能让讨论开始。</p>
+          <h3>数据筛范围，AI讲人话</h3>
+          <p>有了第一轮数据清单以后，AI才进入第二层。</p>
+          <p>它不负责说你就报这个。</p>
+          <p><strong>它负责把话讲清楚。</strong></p>
+          <p>比如，一个考生填了计算机方向，系统发现他的位次附近不仅有计算机，也有软件工程、电子信息、自动化、数据科学这些相邻方向。</p>
+          <p>AI可以提醒他，不要只盯着一个专业名字，可以把相近专业一起看。</p>
+          <figure class="inline-figure">
+            <img src="images/image-03-data-ai-flow.png" alt="公开历史数据加AI解释建议流程" />
+            <figcaption>配图3：数据负责把范围筛出来，AI负责把逻辑讲清楚。</figcaption>
+          </figure>
+          <p><strong>把复杂的话说成人话。</strong></p>
+          <h3>这个项目现在还不完美</h3>
+          <p>当然，做到这里，我反而更想把这个项目的不足说清楚。</p>
+          <p>它现在还不是一个可以无脑相信的成熟产品。</p>
+          <p><strong>第一，数据源要继续打磨。</strong></p>
+          <p><strong>第二，AI建议要有边界。</strong></p>
+          <p><strong>第三，用户体验还要继续改。</strong></p>
+          <p>这些都不是小细节。</p>
+          <h3>工具可以省时间，但不能省判断</h3>
+          <p>我现在更倾向于把它做成一个很轻的网页。</p>
+          <p>不用下载，不用安装，手机和电脑打开就能用。</p>
+          <p>先给冲稳保清单，再给AI分析，再给风险提示，再给一键复制。</p>
+          <blockquote>本工具仅基于公开历史数据与AI生成内容提供参考，不替代官方考试院填报系统和高校招生章程，最终填报请以各省教育考试院及高校官方信息为准。</blockquote>
+          <figure class="inline-figure">
+            <img src="images/image-05-disclaimer.png" alt="免责声明和官方核对提醒" />
+            <figcaption>配图4：免责声明不是形式，它是这类工具最重要的边界。</figcaption>
+          </figure>
+          <p><strong>我觉得在高考志愿这件事上，假的确定性比没有确定性更危险。</strong></p>
+          <p>我更愿意给的是另一种东西。</p>
+          <p>不是确定答案。</p>
+          <p><strong>而是清楚路径。</strong></p>
+          <h3>真正的使用路径应该是这样</h3>
+          <p>第一步，用位次和历年数据做初筛。</p>
+          <p>第二步，把学校和专业分成冲稳保。</p>
+          <p>第三步，让AI解释为什么这样分，有哪些风险。</p>
+          <p>第四步，用户拿着清单去官方渠道核对。</p>
+          <p>第五步，家庭根据孩子兴趣、城市、预算、未来规划再做取舍。</p>
+          <p><strong>他们只是缺一个低门槛的起点。</strong></p>
+          <h3>最后，别把志愿填报交给任何一个单一答案</h3>
+          <p><strong>不要只看分数，一定要看位次。</strong></p>
+          <p><strong>不要只看学校名字，一定要看专业、城市、学费、选科、体检、单科要求。</strong></p>
+          <p><strong>不要只听一个工具、一个老师、一个亲戚的建议，一定要回到官方考试院和高校招生章程里核对。</strong></p>
+          <p>工具可以帮你整理信息。</p>
+          <p>但最终做决定的人，还是你们自己。</p>
+          <p><strong>高考志愿填报，不应该被神化，也不应该被恐吓。</strong></p>
+          <p>我们能做的，是把信息差磨平一点。</p>
+          <p>哪怕只是一点。</p>
+          <p>也很好。</p>
+        </article>
+      </section>
+
+      <section class="block" id="images">
+        <h2>参考图片墙</h2>
+        <p class="subtitle">这些图只做视频和公众号的视觉参考，不冒充真实工具截图，也不包含真实考生隐私。</p>
+        <div class="image-wall">
+          <article class="image-card">
+            <img src="images/image-01-family-desk.png" alt="家长和学生面对志愿资料的参考图" />
+            <div><strong>01 家庭资料场景</strong><p>用于开头焦虑场景、公众号配图1。</p></div>
+          </article>
+          <article class="image-card">
+            <img src="images/image-02-tool-ui.png" alt="AI志愿工具界面参考图" />
+            <div><strong>02 工具界面概念</strong><p>用于介绍输入页和产品形态。</p></div>
+          </article>
+          <article class="image-card">
+            <img src="images/image-03-data-ai-flow.png" alt="数据加AI流程参考图" />
+            <div><strong>03 数据 + AI流程</strong><p>用于解释“双引擎”逻辑。</p></div>
+          </article>
+          <article class="image-card">
+            <img src="images/image-04-tier-cards.png" alt="冲稳保卡片参考图" />
+            <div><strong>04 冲稳保结果</strong><p>用于演示结果页和公众号配图2。</p></div>
+          </article>
+          <article class="image-card">
+            <img src="images/image-05-disclaimer.png" alt="免责声明参考图" />
+            <div><strong>05 免责声明</strong><p>用于强调合规边界和官方核对。</p></div>
+          </article>
+          <article class="image-card">
+            <img src="images/image-06-video-cover.png" alt="B站封面参考图" />
+            <div><strong>06 视频封面</strong><p>用于B站封面或结尾定格。</p></div>
+          </article>
+          <article class="image-card">
+            <img src="images/image-07-filter-board.png" alt="专业筛选参考图" />
+            <div><strong>07 专业筛选</strong><p>用于后续讲专业分类和筛选方式。</p></div>
+          </article>
+        </div>
+      </section>
+
+      <section class="block" id="materials">
+        <h2>画面素材和拍摄清单</h2>
+        <div class="materials">
+          <div class="mini-card">
+            <strong>建议拍摄画面</strong>
+            <p>主讲人口播、电脑前整理资料、手写草稿纸、工具输入页、冲稳保结果页、AI建议卡片、免责声明特写。</p>
+          </div>
+          <div class="mini-card">
+            <strong>建议录屏画面</strong>
+            <p>输入虚拟考生信息，点击生成，展示冲稳保，展示AI分析，点击复制方案。</p>
+          </div>
+          <div class="mini-card">
+            <strong>可用占位图</strong>
+            <p>一分一段表虚化图、招生计划书、学校官网页面、蓝白色工具界面概念图、家庭讨论志愿清单。</p>
+          </div>
+          <div class="mini-card">
+            <strong>评论区引导</strong>
+            <p>你最头疼的是冲稳保、专业选择、位次使用，还是官方招生章程怎么看？</p>
+          </div>
+        </div>
+      </section>
+
+      <section class="block" id="compliance">
+        <h2>合规提醒</h2>
+        <div class="warning">
+          本工具仅基于公开历史数据与AI生成内容提供参考，不替代官方考试院填报系统和高校招生章程，最终填报请以各省教育考试院及高校官方信息为准。
+        </div>
+        <h3>不要出现的表达</h3>
+        <p><span class="tag">禁用</span>承诺录取结果 <span class="tag">禁用</span>绝对化上岸话术 <span class="tag">禁用</span>无风险承诺 <span class="tag">禁用</span>官方背书暗示 <span class="tag">禁用</span>代替用户决策</p>
+        <h3>推荐表达</h3>
+        <p>辅助参考、第一轮筛选、公开历史数据、AI解释、风险提示、最终以官方信息为准、建议家长和考生共同核对。</p>
+      </section>
+    </main>
+
+    <footer>
+      <div class="wrap">
+        <p>文件位置：deliverables/content-package.html。后续如果有真实工具截图，可以替换页面里的占位说明和录屏画面。</p>
+      </div>
+    </footer>
+
+    <script>
+      async function copyTextFrom(id, mode = "text") {
+        const node = document.getElementById(id);
+        const status = document.getElementById(id + "Status");
+        if (!node) return;
+        const text = node.innerText.trim();
+        try {
+          if (mode === "rich" && window.ClipboardItem) {
+            const html = node.innerHTML.trim();
+            await navigator.clipboard.write([
+              new ClipboardItem({
+                "text/html": new Blob([html], { type: "text/html" }),
+                "text/plain": new Blob([text], { type: "text/plain" }),
+              }),
+            ]);
+            if (status) status.textContent = "已复制排版稿";
+          } else {
+            await navigator.clipboard.writeText(text);
+            if (status) status.textContent = "已复制";
+          }
+        } catch (error) {
+          const range = document.createRange();
+          range.selectNodeContents(node);
+          const selection = window.getSelection();
+          selection.removeAllRanges();
+          selection.addRange(range);
+          if (status) status.textContent = "已帮你选中内容，可按 Ctrl+C 复制";
+        }
+      }
+
+      document.querySelectorAll("[data-copy-target]").forEach((button) => {
+        button.addEventListener("click", () => copyTextFrom(button.dataset.copyTarget, button.dataset.copyMode));
+      });
+    </script>
+  </body>
+</html>

@@ -181,7 +181,7 @@ def create_app(db_path: str | Path = "data/admissions.db") -> Flask:
         return Response(
             "\ufeff" + csv_text,
             mimetype="text/csv; charset=utf-8",
-            headers={"Content-Disposition": "attachment; filename=filled-wishlist.csv"},
+            headers={"Content-Disposition": "attachment; filename=checked-imported-wishlist.csv"},
         )
 
     return app

@@ -68,6 +68,21 @@ class LaunchScriptTests(unittest.TestCase):
         self.assertIn("server.err.log", script)
         self.assertIn(", 0, False", script)
 
+    def test_render_blueprint_uses_free_python_web_service(self):
+        config = (ROOT / "render.yaml").read_text(encoding="utf-8")
+        gitignore = (ROOT / ".gitignore").read_text(encoding="utf-8")
+        docs = (ROOT / "DEPLOY_RENDER.md").read_text(encoding="utf-8")
+
+        self.assertIn("type: web", config)
+        self.assertIn("runtime: python", config)
+        self.assertIn("plan: free", config)
+        self.assertIn("pip install -r requirements.txt", config)
+        self.assertIn("gunicorn backend.app:app --bind 0.0.0.0:$PORT", config)
+        self.assertIn("healthCheckPath: /api/health", config)
+        self.assertIn("!data/admissions.db", gitignore)
+        self.assertIn("你的电脑不用开着", docs)
+        self.assertIn("/api/health", docs)
+
 
 if __name__ == "__main__":
     unittest.main()

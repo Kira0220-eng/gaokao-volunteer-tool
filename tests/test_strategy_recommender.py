@@ -104,6 +104,20 @@ def _programs_with_missing_aspire_bands(user_score: int = 634) -> list[dict]:
     return rows
 
 
+def _uneven_aspire_band_programs(user_score: int = 655) -> list[dict]:
+    rows = []
+    index = 1
+    gap_counts = {15: 20, 14: 4, 13: 4, 12: 4, 11: 4}
+    for gap, count in gap_counts.items():
+        for offset in range(count):
+            rows.append(_program(f"\u5747\u8861\u51b2\u523a\u5927\u5b66{gap}_{offset}", CS_MAJOR, user_score + gap, 4000 + index, index))
+            index += 1
+    for offset in range(80):
+        rows.append(_program(f"\u5747\u8861\u7a33\u59a5\u5927\u5b66{offset}", SOFTWARE_MAJOR, user_score - 1, 9000 + index, index))
+        index += 1
+    return rows
+
+
 def _custom_strategy_with_aspire_shortage() -> dict:
     return {
         "mode": "custom",
@@ -141,6 +155,19 @@ class StrategyRecommenderTests(unittest.TestCase):
         self.assertEqual(len(result["aspire"]), 20)
         self.assertEqual(len(result["stable"]), 40)
         self.assertEqual(len(result["safe"]), 20)
+
+    def test_candidate_pool_omits_heavy_detail_fields_for_tunnel_stability(self):
+        result = recommend_choices(_enough_computer_programs(), self._profile())
+
+        self.assertTrue(result["candidatePool"])
+        self.assertTrue(result["defaultWishlist"])
+        candidate = result["candidatePool"][0]
+        wishlist_item = result["defaultWishlist"][0]
+
+        for field in ["sourceEvidence", "officialFields", "reasonDetails", "riskFlags"]:
+            self.assertNotIn(field, candidate)
+        self.assertIn("sourceEvidence", wishlist_item)
+        self.assertIn("officialFields", wishlist_item)
 
     def test_risk_preference_strategies_have_expected_tier_targets(self):
         expected = {
@@ -244,6 +271,37 @@ class StrategyRecommenderTests(unittest.TestCase):
         self.assertEqual(len(scores), 80)
         self.assertEqual(scores, sorted(scores, reverse=True))
         self.assertGreaterEqual(scores[-1], 603)
+
+    def test_default_wishlist_balances_each_score_gap_inside_the_same_band(self):
+        strategy = {
+            "mode": "custom",
+            "bands": [
+                {"id": "aspire_10_15", "tier": "aspire", "minGap": 10, "maxGap": 15, "targetSlots": 5, "candidateSlots": 10},
+                {"id": "stable_0_5", "tier": "stable", "minGap": -5, "maxGap": 0, "targetSlots": 75, "candidateSlots": 80},
+            ],
+        }
+
+        result = recommend_choices(
+            _uneven_aspire_band_programs(),
+            self._profile(),
+            strategy_config=strategy,
+        )
+
+        pool_gaps = [
+            item["scoreGap"]
+            for item in result["candidatePool"]
+            if item["bandId"] == "aspire_10_15"
+        ]
+        wishlist_gaps = [
+            item["scoreGap"]
+            for item in result["defaultWishlist"]
+            if item["bandId"] == "aspire_10_15"
+        ]
+
+        self.assertEqual(len(pool_gaps), 10)
+        self.assertEqual({gap: pool_gaps.count(gap) for gap in [11, 12, 13, 14, 15]}, {11: 2, 12: 2, 13: 2, 14: 2, 15: 2})
+        self.assertEqual(len(wishlist_gaps), 5)
+        self.assertEqual(set(wishlist_gaps), {11, 12, 13, 14, 15})
 
     def test_custom_strategy_accepts_generated_band_ids_and_labels_ranges(self):
         strategy = {

@@ -1,8 +1,16 @@
 from __future__ import annotations
 
+from datetime import datetime
 import sqlite3
 from pathlib import Path
 from typing import Any
+
+from backend.program_enrichment import (
+    UNKNOWN_REVIEW,
+    build_program_note,
+    infer_cooperation,
+    infer_major_category_from_taxonomy,
+)
 
 
 NATIONAL_PROVINCES = [
@@ -83,15 +91,12 @@ OFFICIAL_SOURCES = [
         "year": 2025,
         "status": "downloaded",
     },
-    {
-        "source_key": "zj-2025-plan-pdf",
-        "source_title": "浙江省2025年普通高校招生公开PDF资料",
-        "source_url": "https://www.zjzs.net/attach/0/a9189771c9514010accbac9b2699af95.pdf",
-        "source_file": "data/official_sources/a9189771c9514010accbac9b2699af95.pdf",
-        "year": 2025,
-        "status": "downloaded",
-    },
 ]
+
+OBSOLETE_SOURCE_URLS = {
+    # This attachment opens the 2024 admissions book and must not be shown as a 2025 source.
+    "https://www.zjzs.net/attach/0/a9189771c9514010accbac9b2699af95.pdf",
+}
 
 
 def _program(
@@ -276,7 +281,8 @@ class DataStore:
                     status TEXT NOT NULL,
                     parsed_count INTEGER NOT NULL DEFAULT 0,
                     failed_count INTEGER NOT NULL DEFAULT 0,
-                    message TEXT NOT NULL DEFAULT ''
+                    message TEXT NOT NULL DEFAULT '',
+                    synced_at TEXT NOT NULL DEFAULT ''
                 )
                 """
             )
@@ -357,6 +363,8 @@ class DataStore:
                 """
             )
             self._ensure_program_columns(conn)
+            self._ensure_source_columns(conn)
+            self._remove_obsolete_sources(conn)
             conn.execute("DROP INDEX IF EXISTS idx_program_unique")
             conn.execute(
                 """
@@ -365,6 +373,7 @@ class DataStore:
                 """
             )
             self._purge_demo_reference_rows_if_official_exists(conn)
+            self.refresh_derived_program_fields(conn)
             conn.commit()
         finally:
             conn.close()
@@ -384,10 +393,108 @@ class DataStore:
             "major_code": "TEXT NOT NULL DEFAULT ''",
             "batch": "TEXT NOT NULL DEFAULT ''",
             "plan_count": "INTEGER NOT NULL DEFAULT 0",
+            "tuition": "TEXT NOT NULL DEFAULT ''",
+            "program_note": "TEXT NOT NULL DEFAULT ''",
         }
         for name, spec in columns.items():
             if name not in existing:
                 conn.execute(f"ALTER TABLE programs ADD COLUMN {name} {spec}")
+
+    def _ensure_source_columns(self, conn: sqlite3.Connection) -> None:
+        existing = {row["name"] for row in conn.execute("PRAGMA table_info(sources)").fetchall()}
+        columns = {
+            "synced_at": "TEXT NOT NULL DEFAULT ''",
+        }
+        for name, spec in columns.items():
+            if name not in existing:
+                conn.execute(f"ALTER TABLE sources ADD COLUMN {name} {spec}")
+
+    def _normalized_program_rows(self, programs: list[dict[str, Any]]) -> list[dict[str, Any]]:
+        rows = []
+        for program in programs:
+            row = dict(program)
+            row.setdefault("tuition", "")
+            row.setdefault("program_note", build_program_note(row.get("major", ""), ""))
+            row.setdefault("source_type", "demo_reference")
+            row.setdefault("school_code", "")
+            row.setdefault("major_code", "")
+            row.setdefault("batch", "")
+            row.setdefault("plan_count", 0)
+            rows.append(row)
+        return rows
+
+    def _school_type_map_from_moe(self) -> dict[str, str]:
+        path = Path("data/official_sources/W020250729615142156867.xls")
+        if not path.exists():
+            return {}
+        try:
+            import xlrd
+        except ImportError:
+            return {}
+
+        from backend.official_admissions import _normalize_university_name
+
+        school_types: dict[str, str] = {}
+        book = xlrd.open_workbook(str(path), on_demand=True)
+        try:
+            sheet = book.sheet_by_index(0)
+            for row_index in range(sheet.nrows):
+                values = [str(sheet.cell_value(row_index, col)).strip() for col in range(sheet.ncols)]
+                if len(values) < 7 or values[0] == "序号":
+                    continue
+                university = values[1] if len(values) > 1 else ""
+                note = values[6] if len(values) > 6 else ""
+                if not university:
+                    continue
+                school_type = "民办" if "民办" in note else "公办"
+                school_types[_normalize_university_name(university)] = school_type
+                school_types[university] = school_type
+        finally:
+            book.release_resources()
+        return school_types
+
+    def refresh_derived_program_fields(self, conn: sqlite3.Connection | None = None) -> None:
+        should_close = conn is None
+        active_conn = conn or self.connect()
+        try:
+            school_types = self._school_type_map_from_moe()
+            rows = active_conn.execute(
+                """
+                SELECT id, university, major, major_category, program_note, school_type
+                FROM programs
+                """
+            ).fetchall()
+            for row in rows:
+                category, tags = infer_major_category_from_taxonomy(row["major"], MAJOR_TAXONOMY)
+                cooperation = infer_cooperation(row["major"])
+                program_note = build_program_note(row["major"], row["program_note"])
+                normalized_name = ""
+                try:
+                    from backend.official_admissions import _normalize_university_name
+
+                    normalized_name = _normalize_university_name(row["university"])
+                except Exception:
+                    normalized_name = row["university"]
+                school_type = school_types.get(normalized_name) or school_types.get(row["university"])
+                if not school_type:
+                    school_type = row["school_type"] or UNKNOWN_REVIEW
+                active_conn.execute(
+                    """
+                    UPDATE programs
+                    SET major_category = ?,
+                        major_tags = ?,
+                        cooperation = ?,
+                        program_note = ?,
+                        school_type = ?
+                    WHERE id = ?
+                    """,
+                    (category, tags, cooperation, program_note, school_type, row["id"]),
+                )
+            if should_close:
+                active_conn.commit()
+        finally:
+            if should_close:
+                active_conn.close()
 
     def _purge_demo_reference_rows_if_official_exists(self, conn: sqlite3.Connection) -> None:
         official_count = int(
@@ -424,18 +531,28 @@ class DataStore:
             """
         )
 
+    def _remove_obsolete_sources(self, conn: sqlite3.Connection) -> None:
+        if not OBSOLETE_SOURCE_URLS:
+            return
+
+        placeholders = ",".join("?" for _ in OBSOLETE_SOURCE_URLS)
+        conn.execute(
+            f"DELETE FROM sources WHERE source_url IN ({placeholders})",
+            tuple(OBSOLETE_SOURCE_URLS),
+        )
+
     def seed_demo_data(self) -> None:
         self.seed_official_reference_data(programs=DEMO_PROGRAMS)
 
     def seed_official_reference_data(self, programs: list[dict[str, Any]] | None = None) -> None:
-        rows = programs or OFFICIAL_REFERENCE_PROGRAMS
+        rows = self._normalized_program_rows(programs or OFFICIAL_REFERENCE_PROGRAMS)
         conn = self.connect()
         try:
             conn.executemany(
                 """
                 INSERT OR REPLACE INTO sources
-                (source_key, source_title, source_url, source_file, year, status, parsed_count, failed_count, message)
-                VALUES (:source_key, :source_title, :source_url, :source_file, :year, :status, 0, 0, 'Downloaded public source; row parsing requires final manual verification.')
+                (source_key, source_title, source_url, source_file, year, status, parsed_count, failed_count, message, synced_at)
+                VALUES (:source_key, :source_title, :source_url, :source_file, :year, :status, 0, 0, 'Downloaded public source; row parsing requires final manual verification.', '')
                 """,
                 OFFICIAL_SOURCES,
             )
@@ -456,10 +573,12 @@ class DataStore:
                 INSERT OR REPLACE INTO programs
                 (university, major, city, province, school_province, subject, required_subjects,
                  major_category, major_tags, school_type, cooperation, min_score, min_rank, year, source,
-                 source_key, source_url, source_title, source_file, source_status, source_excerpt, verify_required)
+                 source_key, source_url, source_title, source_file, source_status, source_excerpt, verify_required,
+                 source_type, school_code, major_code, batch, plan_count, tuition, program_note)
                 VALUES (:university, :major, :city, :province, :school_province, :subject, :required_subjects,
                         :major_category, :major_tags, :school_type, :cooperation, :min_score, :min_rank, :year, :source,
-                        :source_key, :source_url, :source_title, :source_file, :source_status, :source_excerpt, :verify_required)
+                        :source_key, :source_url, :source_title, :source_file, :source_status, :source_excerpt, :verify_required,
+                        :source_type, :school_code, :major_code, :batch, :plan_count, :tuition, :program_note)
                 """,
                 rows,
             )
@@ -485,11 +604,14 @@ class DataStore:
                 """,
                 DEMO_RANK_SEGMENTS,
             )
+            self._remove_obsolete_sources(conn)
+            self.refresh_derived_program_fields(conn)
             conn.commit()
         finally:
             conn.close()
 
     def import_official_programs(self, source: dict[str, Any], programs: list[dict[str, Any]]) -> None:
+        rows = self._normalized_program_rows(programs)
         conn = self.connect()
         source_key = source["source_key"]
         try:
@@ -500,20 +622,20 @@ class DataStore:
                 (university, major, city, province, school_province, subject, required_subjects,
                  major_category, major_tags, school_type, cooperation, min_score, min_rank, year, source,
                  source_key, source_url, source_title, source_file, source_status, source_excerpt, verify_required,
-                 source_type, school_code, major_code, batch, plan_count)
+                 source_type, school_code, major_code, batch, plan_count, tuition, program_note)
                 VALUES (:university, :major, :city, :province, :school_province, :subject, :required_subjects,
                         :major_category, :major_tags, :school_type, :cooperation, :min_score, :min_rank, :year, :source,
                         :source_key, :source_url, :source_title, :source_file, :source_status, :source_excerpt, :verify_required,
-                        :source_type, :school_code, :major_code, :batch, :plan_count)
+                        :source_type, :school_code, :major_code, :batch, :plan_count, :tuition, :program_note)
                 """,
-                programs,
+                rows,
             )
             conn.executemany(
                 """
                 INSERT OR REPLACE INTO universities (name, province, city, school_type)
                 VALUES (:university, :school_province, :city, :school_type)
                 """,
-                programs,
+                rows,
             )
             conn.executemany(
                 """
@@ -521,27 +643,29 @@ class DataStore:
                 (university, major, year, min_score, min_rank, source_key, verify_required)
                 VALUES (:university, :major, :year, :min_score, :min_rank, :source_key, :verify_required)
                 """,
-                programs,
+                rows,
             )
             conn.execute(
                 """
                 INSERT OR REPLACE INTO sources
-                (source_key, source_title, source_url, source_file, year, status, parsed_count, failed_count, message)
-                VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
+                (source_key, source_title, source_url, source_file, year, status, parsed_count, failed_count, message, synced_at)
+                VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
                 """,
                 (
                     source_key,
                     source["source_title"],
                     source["source_url"],
-                    programs[0]["source_file"] if programs else source.get("source_file", ""),
+                    rows[0]["source_file"] if rows else source.get("source_file", ""),
                     source["year"],
                     "parsed",
-                    len(programs),
+                    len(rows),
                     0,
-                    f"已解析浙江省教育考试院官方投档表 {len(programs)} 条；选科要求和院校省份仍需继续用高校官网核验。",
+                    f"已解析浙江省教育考试院官方投档表 {len(rows)} 条；选科要求和院校省份仍需继续用高校官网核验。",
+                    datetime.now().isoformat(timespec="seconds"),
                 ),
             )
             self._purge_demo_reference_rows_if_official_exists(conn)
+            self.refresh_derived_program_fields(conn)
             conn.commit()
         finally:
             conn.close()
@@ -561,8 +685,8 @@ class DataStore:
                 conn.execute(
                     """
                     INSERT OR REPLACE INTO sources
-                    (source_key, source_title, source_url, source_file, year, status, parsed_count, failed_count, message)
-                    VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
+                    (source_key, source_title, source_url, source_file, year, status, parsed_count, failed_count, message, synced_at)
+                    VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
                     """,
                     (
                         key,
@@ -574,8 +698,10 @@ class DataStore:
                         int(result.get("parsedCount") or 0),
                         int(result.get("failedCount") or 0),
                         result.get("message") or "",
+                        datetime.now().isoformat(timespec="seconds"),
                     ),
                 )
+            self._remove_obsolete_sources(conn)
             conn.commit()
         finally:
             conn.close()
@@ -588,7 +714,7 @@ class DataStore:
                 SELECT university, major, city, province, school_province, subject, required_subjects,
                        major_category, major_tags, school_type, cooperation, min_score, min_rank, year, source,
                        source_key, source_url, source_title, source_file, source_status, source_excerpt, verify_required,
-                       source_type, school_code, major_code, batch, plan_count
+                       source_type, school_code, major_code, batch, plan_count, tuition, program_note
                 FROM programs
                 ORDER BY year DESC, min_rank ASC, university ASC, major ASC
                 """
@@ -622,7 +748,7 @@ class DataStore:
             rows = conn.execute(
                 """
                 SELECT source_key, source_title, source_url, source_file, year, status,
-                       parsed_count, failed_count, message
+                       parsed_count, failed_count, message, synced_at
                 FROM sources
                 ORDER BY year DESC, source_title ASC
                 """
@@ -636,7 +762,11 @@ class DataStore:
         try:
             categories = [row[0] for row in conn.execute("SELECT DISTINCT category FROM major_taxonomy ORDER BY category")]
             majors = [row[0] for row in conn.execute("SELECT DISTINCT major FROM major_taxonomy ORDER BY major")]
-            db_provinces = [row[0] for row in conn.execute("SELECT DISTINCT school_province FROM programs ORDER BY school_province")]
+            db_provinces = [
+                row[0]
+                for row in conn.execute("SELECT DISTINCT school_province FROM programs ORDER BY school_province")
+                if row[0] and row[0] != "待核验"
+            ]
         finally:
             conn.close()
 
@@ -665,7 +795,7 @@ class DataStore:
         finally:
             conn.close()
 
-    def official_data_stats(self) -> dict[str, int]:
+    def official_data_stats(self) -> dict[str, Any]:
         conn = self.connect()
         try:
             row = conn.execute(
@@ -674,16 +804,55 @@ class DataStore:
                     COUNT(*) AS total,
                     SUM(CASE WHEN source_type = 'zhejiang_exam' THEN 1 ELSE 0 END) AS official_exam,
                     SUM(CASE WHEN source_type = 'school_official' THEN 1 ELSE 0 END) AS school_official,
-                    SUM(CASE WHEN verify_required = 1 THEN 1 ELSE 0 END) AS pending_review
+                    SUM(CASE WHEN verify_required = 1 THEN 1 ELSE 0 END) AS pending_review,
+                    SUM(CASE WHEN major_category <> '未分类' THEN 1 ELSE 0 END) AS mapped_major,
+                    SUM(CASE WHEN major_category = '未分类' THEN 1 ELSE 0 END) AS uncategorized_major,
+                    SUM(CASE WHEN school_type = '民办' THEN 1 ELSE 0 END) AS private_programs,
+                    SUM(CASE WHEN cooperation = '是' THEN 1 ELSE 0 END) AS cooperation_programs
                 FROM programs
                 WHERE source_url <> ''
                 """
             ).fetchone()
-            return {
-                "officialProgramCount": int(row["total"] or 0),
+            source_row = conn.execute(
+                """
+                SELECT
+                    COUNT(*) AS total_sources,
+                    SUM(CASE WHEN status = 'parsed' THEN 1 ELSE 0 END) AS parsed_sources,
+                    SUM(CASE WHEN failed_count > 0 OR status = 'error' THEN 1 ELSE 0 END) AS failed_sources,
+                    MAX(NULLIF(synced_at, '')) AS latest_sync
+                FROM sources
+                WHERE source_url <> ''
+                  AND source_url NOT IN ({})
+                """.format(",".join("?" for _ in OBSOLETE_SOURCE_URLS) or "''"),
+                tuple(OBSOLETE_SOURCE_URLS),
+            ).fetchone()
+            official_count = int(row["total"] or 0)
+            mapped_count = int(row["mapped_major"] or 0)
+            uncategorized_count = int(row["uncategorized_major"] or 0)
+            parse_required_count = int(source_row["total_sources"] or 0)
+            parsed_source_count = int(source_row["parsed_sources"] or 0)
+            failed_source_count = int(source_row["failed_sources"] or 0)
+            mapping_percent = round(mapped_count * 100 / official_count) if official_count else 0
+            parse_percent = round(parsed_source_count * 100 / parse_required_count) if parse_required_count else 0
+            data_quality = {
                 "officialExamProgramCount": int(row["official_exam"] or 0),
+                "majorMappedCount": mapped_count,
+                "uncategorizedProgramCount": uncategorized_count,
+                "majorMappingCoveragePercent": mapping_percent,
+                "parseRequiredSourceCount": parse_required_count,
+                "parsedSourceCount": parsed_source_count,
+                "parseCompletionPercent": parse_percent,
+                "failedSourceCount": failed_source_count,
+                "latestSyncAt": source_row["latest_sync"] or "",
+                "privateProgramCount": int(row["private_programs"] or 0),
+                "cooperationProgramCount": int(row["cooperation_programs"] or 0),
+            }
+            return {
+                "officialProgramCount": official_count,
+                "officialExamProgramCount": data_quality["officialExamProgramCount"],
                 "schoolOfficialSupplementCount": int(row["school_official"] or 0),
                 "pendingReviewProgramCount": int(row["pending_review"] or 0),
+                "dataQuality": data_quality,
             }
         finally:
             conn.close()

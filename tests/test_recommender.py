@@ -182,6 +182,33 @@ class RecommenderTests(unittest.TestCase):
         self.assertLess(result["totalUnits"], 80)
         self.assertIn("不足部分不会用无关专业硬凑", result["message"])
 
+    def test_recommend_choices_excludes_programs_with_unverified_location(self):
+        result = recommend_choices(
+            [
+                {
+                    **DEMO_PROGRAMS[0],
+                    "city": "待核验",
+                    "school_province": "待核验",
+                    "province": "待核验",
+                },
+                DEMO_PROGRAMS[1],
+            ],
+            {
+                "score": 670,
+                "rank": 3900,
+                "subjects": ["物理", "化学", "生物"],
+                "majorCategories": [],
+                "majorPreferences": [],
+                "allowPrivate": True,
+                "allowCooperation": True,
+            },
+        )
+
+        all_items = self._all_items(result)
+        self.assertTrue(all_items)
+        self.assertTrue(all(item["school_province"] != "待核验" for item in all_items))
+        self.assertTrue(all(item["city"] != "待核验" for item in all_items))
+
 
 if __name__ == "__main__":
     unittest.main()

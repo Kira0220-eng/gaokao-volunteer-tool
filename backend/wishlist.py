@@ -69,13 +69,19 @@ def annotate_wishlist(rows: list[dict[str, str]], profile: dict[str, Any]) -> li
             "院校": row.get("university", ""),
             "专业": row.get("major", ""),
             "省份": row.get("school_province", ""),
+            "院校代码": "",
+            "专业代码": "",
+            "批次": "",
+            "计划数": "",
             "匹配状态": "未在当前数据库找到",
             "选考要求": "",
-            "选科是否满足": "待人工核验",
+            "选科是否满足": "请回到官方来源核对",
+            "学费": "",
+            "备注": "",
             "往年最低分": "",
             "往年最低位次": "",
-            "推荐梯度": "待人工核验",
-            "建议": "请核验院校名称、专业名称和官方招生计划。",
+            "推荐梯度": "未匹配到当前数据库",
+            "建议": "请核对院校名称、专业名称和官方招生计划；确认后再放入正式填报表。",
         }
         if program:
             satisfied = subjects_satisfy_requirement(subjects, program["required_subjects"])
@@ -85,13 +91,19 @@ def annotate_wishlist(rows: list[dict[str, str]], profile: dict[str, Any]) -> li
                     "院校": program["university"],
                     "专业": program["major"],
                     "省份": program["school_province"],
+                    "院校代码": program.get("school_code", ""),
+                    "专业代码": program.get("major_code", ""),
+                    "批次": program.get("batch", ""),
+                    "计划数": program.get("plan_count", ""),
                     "匹配状态": "已匹配示例数据库",
                     "选考要求": program["required_subjects"],
                     "选科是否满足": "满足" if satisfied else "不满足",
+                    "学费": program.get("tuition", "") or "当前库暂无",
+                    "备注": program.get("program_note", "") or "当前库暂无，正式填报前请回到高校招生章程核对。",
                     "往年最低分": program["min_score"],
                     "往年最低位次": program["min_rank"],
                     "推荐梯度": tier if satisfied else "不可报考",
-                    "建议": "仅供参考，正式填报前请核验官方数据。" if satisfied else "当前选科不满足该专业示例选考要求。",
+                    "建议": "仅供参考，正式填报前请回到官方来源核对。" if satisfied else "当前选科不满足该专业示例选考要求。",
                 }
             )
         annotated.append(output)
@@ -99,7 +111,25 @@ def annotate_wishlist(rows: list[dict[str, str]], profile: dict[str, Any]) -> li
 
 
 def annotated_to_csv(rows: list[dict[str, Any]]) -> str:
-    headers = ["序号", "院校", "专业", "省份", "匹配状态", "选考要求", "选科是否满足", "往年最低分", "往年最低位次", "推荐梯度", "建议"]
+    headers = [
+        "序号",
+        "院校",
+        "专业",
+        "省份",
+        "院校代码",
+        "专业代码",
+        "批次",
+        "计划数",
+        "匹配状态",
+        "选考要求",
+        "选科是否满足",
+        "学费",
+        "备注",
+        "往年最低分",
+        "往年最低位次",
+        "推荐梯度",
+        "建议",
+    ]
     buffer = io.StringIO()
     writer = csv.DictWriter(buffer, fieldnames=headers, lineterminator="\n")
     writer.writeheader()

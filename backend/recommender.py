@@ -48,6 +48,7 @@ MATCH_PRIORITY = {
     "扩展省份": 2,
     "全量补充": 3,
 }
+UNVERIFIED_LOCATION = "待核验"
 
 
 def _text(value: Any) -> str:
@@ -242,6 +243,20 @@ def _source_evidence(program: dict[str, Any]) -> dict[str, Any]:
     }
 
 
+def _official_fields(program: dict[str, Any]) -> dict[str, Any]:
+    return {
+        "schoolCode": program.get("school_code") or "",
+        "majorCode": program.get("major_code") or "",
+        "batch": program.get("batch") or "",
+        "planCount": int(program.get("plan_count") or 0),
+        "requiredSubjects": program.get("required_subjects") or program.get("subject") or "当前库暂无",
+        "tuition": program.get("tuition") or "当前库暂无",
+        "programNote": program.get("program_note") or "当前库暂无，正式填报前请回到高校招生章程核对。",
+        "sourceUrl": program.get("source_url") or "",
+        "sourceTitle": program.get("source_title") or program.get("source") or "官方公开来源",
+    }
+
+
 def _reason_details(tier: str, user_rank: int, program: dict[str, Any]) -> list[str]:
     rank = int(program["min_rank"])
     gap = rank - user_rank
@@ -286,6 +301,12 @@ def _eligible(programs: list[dict[str, Any]], profile: dict[str, Any]) -> list[d
     rows = []
     for program in programs:
         if not program.get("source_url"):
+            continue
+        school_province = _text(program.get("school_province") or program.get("province"))
+        city = _text(program.get("city"))
+        if not school_province or school_province == UNVERIFIED_LOCATION:
+            continue
+        if not city or city == UNVERIFIED_LOCATION:
             continue
         if not subjects_satisfy_requirement(selected_subjects, program.get("required_subjects") or program.get("subject")):
             continue
@@ -363,6 +384,37 @@ def _select_unique(candidates: list[dict[str, Any]], count: int, used: set[tuple
         selected.append(candidate)
         used.add(key)
         if len(selected) >= count:
+            break
+    return selected
+
+
+def _select_balanced_by_score_gap(candidates: list[dict[str, Any]], count: int, used: set[tuple[Any, ...]]) -> list[dict[str, Any]]:
+    groups: dict[int, list[dict[str, Any]]] = {}
+    for candidate in sorted(candidates, key=_strategy_sort_key):
+        groups.setdefault(int(candidate.get("scoreGap") or 0), []).append(candidate)
+
+    selected = []
+    indexes = {gap: 0 for gap in groups}
+    gap_order = sorted(groups, reverse=True)
+    while len(selected) < count:
+        added_this_round = False
+        for gap in gap_order:
+            bucket = groups[gap]
+            index = indexes[gap]
+            while index < len(bucket):
+                candidate = bucket[index]
+                index += 1
+                key = _candidate_key(candidate)
+                if key in used:
+                    continue
+                selected.append(candidate)
+                used.add(key)
+                added_this_round = True
+                break
+            indexes[gap] = index
+            if len(selected) >= count:
+                break
+        if not added_this_round:
             break
     return selected
 
@@ -514,7 +566,7 @@ def _build_candidate_pool(
             [item for item in annotated if item["bandId"] == band["id"]],
             key=_strategy_sort_key,
         )
-        selected = _select_unique(band_items, band["candidateSlots"], used)
+        selected = _select_balanced_by_score_gap(band_items, band["candidateSlots"], used)
         selected_pool.extend(selected)
         if len(selected) < band["candidateSlots"]:
             shortages.append(
@@ -559,14 +611,11 @@ def _default_wishlist_from_pool(candidate_pool: list[dict[str, Any]], strategy: 
 
     for band in strategy["bands"]:
         band_items = [item for item in candidate_pool if item["bandId"] == band["id"]]
-        for item in band_items:
+        selected_band_items = _select_balanced_by_score_gap(band_items, band["targetSlots"], used)
+        for item in selected_band_items:
             if len([row for row in wishlist if row["tier"] == band["tier"]]) >= tier_targets[band["tier"]]:
                 break
-            key = _candidate_key(item)
-            if key in used:
-                continue
             wishlist.append(dict(item))
-            used.add(key)
             if len([row for row in wishlist if row["bandId"] == band["id"]]) >= band["targetSlots"]:
                 break
 
@@ -632,6 +681,7 @@ def recommend_choices(
         item["riskFlags"] = _risk_flags(tier_key, item)
         item["risk"] = "；".join(item["riskFlags"])
         item["sourceEvidence"] = _source_evidence(item)
+        item["officialFields"] = _official_fields(item)
         item["verifyRequired"] = bool(item.get("verify_required", 1))
 
     results = {

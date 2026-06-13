@@ -13,7 +13,6 @@ OFFICIAL_PAGES = [
     "https://www.zjzs.net/art/2025/7/21/art_155_11451.html",
     "https://www.zjzs.net/art/2025/7/30/art_155_11489.html",
     "https://www.zjzs.net/art/2025/6/25/art_45_11370.html",
-    "https://www.zjzs.net/attach/0/a9189771c9514010accbac9b2699af95.pdf",
 ]
 
 

@@ -18,6 +18,8 @@ const syncButton = document.querySelector("#syncButton");
 const importButton = document.querySelector("#importButton");
 const sourceStatus = document.querySelector("#sourceStatus");
 const sourceList = document.querySelector("#sourceList");
+const dataQualitySummary = document.querySelector("#dataQualitySummary");
+const dataQualityMetrics = document.querySelector("#dataQualityMetrics");
 const subjectChips = document.querySelector("#subjectChips");
 const provinceChips = document.querySelector("#provinceChips");
 const categoryChips = document.querySelector("#categoryChips");
@@ -57,6 +59,10 @@ const appAlertModal = document.querySelector("#appAlertModal");
 const appAlertTitle = document.querySelector("#appAlertTitle");
 const appAlertText = document.querySelector("#appAlertText");
 const appAlertCloseButtons = document.querySelectorAll("[data-alert-close]");
+const allowPrivateInput = document.querySelector("#allowPrivate");
+const allowCooperationInput = document.querySelector("#allowCooperation");
+const allowPrivateStatus = document.querySelector("#allowPrivateStatus");
+const allowCooperationStatus = document.querySelector("#allowCooperationStatus");
 
 const defaultStrategyBands = [
   { id: "aspire_15_20", tier: "aspire", label: "高15~20分", scoreBand: "+15~+20", minGap: 15, maxGap: 20, targetSlots: 5, candidateSlots: 10 },
@@ -320,6 +326,41 @@ function displayRequiredSubjects(value) {
   if (!text) return "不限";
   if (text === ["待", "核验"].join("")) return "请以官方来源为准";
   return text;
+}
+
+function officialFieldsForDisplay(item) {
+  const fields = item.officialFields || {};
+  return {
+    schoolCode: fields.schoolCode || item.school_code || "当前库暂无",
+    majorCode: fields.majorCode || item.major_code || "当前库暂无",
+    batch: fields.batch || item.batch || "当前库暂无",
+    planCount: fields.planCount || item.plan_count || "当前库暂无",
+    requiredSubjects: displayRequiredSubjects(fields.requiredSubjects || item.required_subjects),
+    tuition: fields.tuition || item.tuition || "当前库暂无",
+    programNote: fields.programNote || item.program_note || "当前库暂无，正式填报前请回到高校招生章程核对。",
+    sourceUrl: fields.sourceUrl || item.sourceEvidence?.url || item.source_url || "",
+    sourceTitle: fields.sourceTitle || item.sourceEvidence?.title || item.source_title || "官方公开来源",
+  };
+}
+
+function renderOfficialFieldGrid(item, compact = false) {
+  const fields = officialFieldsForDisplay(item);
+  const pairs = [
+    ["院校代码", fields.schoolCode],
+    ["专业代码", fields.majorCode],
+    ["计划数", fields.planCount],
+    ["批次", fields.batch],
+    ["选考要求", fields.requiredSubjects],
+    ["学费", fields.tuition],
+  ];
+  if (!compact) pairs.push(["备注", fields.programNote]);
+  return `
+    <dl class="official-fields${compact ? " compact-official-fields" : ""}">
+      ${pairs
+        .map(([label, value]) => `<div><dt>${escapeHtml(label)}</dt><dd>${escapeHtml(value)}</dd></div>`)
+        .join("")}
+    </dl>
+  `;
 }
 
 function tierKeyForItem(item) {
@@ -627,6 +668,68 @@ function renderSourceLink(item) {
   `;
 }
 
+function formatPercent(value) {
+  const number = Number(value || 0);
+  return `${Math.max(0, Math.min(100, Math.round(number)))}%`;
+}
+
+function formatSyncTime(value) {
+  const text = String(value || "").trim();
+  if (!text) return "未记录，点击刷新后记录";
+  const date = new Date(text);
+  if (Number.isNaN(date.getTime())) return text;
+  return date.toLocaleString("zh-CN", {
+    year: "numeric",
+    month: "2-digit",
+    day: "2-digit",
+    hour: "2-digit",
+    minute: "2-digit",
+  });
+}
+
+function renderDataQuality(quality = {}) {
+  if (!dataQualityMetrics) return;
+  const officialCount = Number(quality.officialExamProgramCount || 0);
+  const parsedSourceCount = Number(quality.parsedSourceCount || 0);
+  const parseRequiredSourceCount = Number(quality.parseRequiredSourceCount || 0);
+  dataQualitySummary.textContent = `官方投档线 ${officialCount} 条`;
+  dataQualityMetrics.innerHTML = `
+    <div><strong>浙江2025一段/二段 ${escapeHtml(officialCount)} 条</strong><span>投档线覆盖</span></div>
+    <div><strong>${escapeHtml(formatPercent(quality.majorMappingCoveragePercent))}</strong><span>专业映射覆盖率，未分类 ${escapeHtml(quality.uncategorizedProgramCount || 0)} 条</span></div>
+    <div><strong>${escapeHtml(formatPercent(quality.parseCompletionPercent))}</strong><span>解析完成度，${escapeHtml(parsedSourceCount)} / ${escapeHtml(parseRequiredSourceCount)} 个来源</span></div>
+    <div><strong>${escapeHtml(formatSyncTime(quality.latestSyncAt))}</strong><span>最近同步时间</span></div>
+  `;
+}
+
+function applySampleAvailability(quality = {}) {
+  const privateCount = Number(quality.privateProgramCount || 0);
+  const cooperationCount = Number(quality.cooperationProgramCount || 0);
+  if (allowPrivateStatus && allowPrivateInput) {
+    if (privateCount <= 0) {
+      allowPrivateInput.checked = false;
+      allowPrivateInput.disabled = true;
+      allowPrivateInput.closest(".check")?.classList.add("disabled-check");
+      allowPrivateStatus.textContent = "当前库无样本";
+    } else {
+      allowPrivateInput.disabled = false;
+      allowPrivateInput.closest(".check")?.classList.remove("disabled-check");
+      allowPrivateStatus.textContent = `当前库 ${privateCount} 条`;
+    }
+  }
+  if (allowCooperationStatus && allowCooperationInput) {
+    if (cooperationCount <= 0) {
+      allowCooperationInput.checked = false;
+      allowCooperationInput.disabled = true;
+      allowCooperationInput.closest(".check")?.classList.add("disabled-check");
+      allowCooperationStatus.textContent = "当前库无样本";
+    } else {
+      allowCooperationInput.disabled = false;
+      allowCooperationInput.closest(".check")?.classList.remove("disabled-check");
+      allowCooperationStatus.textContent = `当前库 ${cooperationCount} 条`;
+    }
+  }
+}
+
 function renderFillSummary(summary) {
   if (!summary || !summary.notes || !summary.notes.length) return "";
   return `
@@ -722,6 +825,7 @@ function renderCandidateCard(item) {
         <span>${escapeHtml(item.scoreBand || "")}</span>
         <span>差 ${escapeHtml(item.scoreGap ?? "")}</span>
       </div>
+      ${renderOfficialFieldGrid(item, true)}
       <p>${escapeHtml(item.sortReason || item.expansionReason || "")}</p>
       <button class="secondary compact-action add-candidate" type="button" data-key="${escapeHtml(key)}" ${selected ? "disabled" : ""}>${selected ? "已在右侧" : "加入右侧"}</button>
     </article>
@@ -750,6 +854,7 @@ function renderWishlist() {
           <div class="wishlist-detail">
             <div><span class="tag ${tierMeta[tier].className}">${tierMeta[tier].tag}</span><strong>${escapeHtml(item.university)}</strong></div>
             <p>${escapeHtml(item.major)} · ${escapeHtml(item.min_score)}分 · ${escapeHtml(item.scoreBand || "")}</p>
+            ${renderOfficialFieldGrid(item, true)}
             <small>${escapeHtml(item.sortReason || item.expansionReason || "")}</small>
           </div>
           <div class="wishlist-tools">
@@ -877,9 +982,12 @@ function resultToText(data) {
   lines.push(`专业：${data.profile.majorPreferences.join("、") || data.profile.majorCategories.join("、") || "不限"}`);
   lines.push("");
   resultItemsForText(data).forEach((item, index) => {
+    const fields = officialFieldsForDisplay(item);
     lines.push(`${index + 1}. ${item.university} - ${item.major}，${item.tierLabel || item.tier || ""}，最低分 ${item.min_score}，最低位次 ${item.min_rank}`);
+    lines.push(`   院校代码：${fields.schoolCode}；专业代码：${fields.majorCode}；计划数：${fields.planCount}；批次：${fields.batch}`);
+    lines.push(`   选考要求：${fields.requiredSubjects}；学费：${fields.tuition}；备注：${fields.programNote}`);
     lines.push(`   分数段：${item.scoreBand || "未分段"}；匹配：${item.matchLevel || "严格匹配"}；${item.expansionReason || ""}`);
-    lines.push(`   来源：${item.sourceEvidence?.url || item.source_url || "暂无"}`);
+    lines.push(`   来源：${fields.sourceUrl || "暂无"}`);
   });
   lines.push("");
   lines.push(`免责声明：${data.disclaimer}`);
@@ -913,24 +1021,33 @@ function downloadWishlistCsv() {
     showAppAlert(message);
     return;
   }
-  const header = ["序号", "梯度", "院校", "专业", "省份", "城市", "选科要求", "年份", "最低分", "最低位次", "分差", "分数段", "匹配方式", "来源链接", "排序说明"];
-  const rows = state.wishlist.map((item, index) => [
-    index + 1,
-    item.tierLabel || item.tier || "",
-    item.university,
-    item.major,
-    item.school_province || item.province || "",
-    item.city || "",
-    displayRequiredSubjects(item.required_subjects),
-    item.year || "",
-    item.min_score || "",
-    item.min_rank || "",
-    item.scoreGap ?? "",
-    item.scoreBand || "",
-    item.matchLevel || "严格匹配",
-    item.sourceEvidence?.url || item.source_url || "",
-    item.sortReason || item.expansionReason || "",
-  ]);
+  const header = ["序号", "梯度", "院校", "专业", "院校代码", "专业代码", "省份", "城市", "批次", "计划数", "选科要求", "学费", "备注", "年份", "最低分", "最低位次", "分差", "分数段", "匹配方式", "来源链接", "排序说明"];
+  const rows = state.wishlist.map((item, index) => {
+    const fields = officialFieldsForDisplay(item);
+    return [
+      index + 1,
+      item.tierLabel || item.tier || "",
+      item.university,
+      item.major,
+      fields.schoolCode,
+      fields.majorCode,
+      item.school_province || item.province || "",
+      item.city || "",
+      fields.batch,
+      fields.planCount,
+      fields.requiredSubjects,
+      fields.tuition,
+      fields.programNote,
+      item.year || "",
+      item.min_score || "",
+      item.min_rank || "",
+      item.scoreGap ?? "",
+      item.scoreBand || "",
+      item.matchLevel || "严格匹配",
+      fields.sourceUrl,
+      item.sortReason || item.expansionReason || "",
+    ];
+  });
   const csv = "\ufeff" + [header, ...rows].map((row) => row.map(escapeCsv).join(",")).join("\r\n");
   const blob = new Blob([csv], { type: "text/csv;charset=utf-8" });
   const url = URL.createObjectURL(blob);
@@ -993,6 +1110,9 @@ async function checkHealth() {
   try {
     const response = await fetch("/api/health");
     const data = await response.json();
+    const quality = data.dataQuality || {};
+    renderDataQuality(quality);
+    applySampleAvailability(quality);
     if (data.officialExamProgramCount) {
       const pendingCount = data.pendingReviewProgramCount || 0;
       healthStatus.textContent = `官方投档线 ${data.officialExamProgramCount} 条 · AI 已整理`;
@@ -1008,6 +1128,7 @@ async function checkHealth() {
   } catch (error) {
     healthStatus.textContent = "服务未连接";
     healthStatus.classList.remove("warning");
+    if (dataQualitySummary) dataQualitySummary.textContent = "服务未连接";
   }
 }
 

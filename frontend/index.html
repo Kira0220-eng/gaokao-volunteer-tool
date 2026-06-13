@@ -34,8 +34,7 @@
             </label>
             <label>
               全省位次
-              <input id="rank" name="rank" type="number" min="1" placeholder="建议填写官方位次" />
-              <small class="field-help">不知道可以不填；用省教育考试院的一分一段位次更准，不填时系统会按分数估算。</small>
+              <input id="rank" name="rank" type="number" min="1" placeholder="建议填写官方位次，不知道可不填" />
             </label>
           </div>
 
@@ -73,35 +72,19 @@
             <div class="chip-grid scroll-grid major-grid" id="majorChips"></div>
           </section>
 
-          <div class="field-grid">
-            <label>
-              方向分类
-              <select id="directionType" name="directionType">
-                <option value="综合类">综合类</option>
-                <option value="理工类">理工类</option>
-                <option value="文史类">文史类</option>
-              </select>
-              <small class="field-help">不确定就保留“综合类”，它适合大多数普通填报场景。</small>
-            </label>
-            <label>
-              风险偏好
-              <select id="riskPreference" name="riskPreference">
-                <option value="均衡">均衡</option>
-                <option value="稳妥">稳妥</option>
-                <option value="冲刺">冲刺</option>
-              </select>
-                <small class="field-help">均衡、稳妥、冲刺会自动调整下方推荐策略；自定义策略不会被覆盖。</small>
-            </label>
-          </div>
+          <input id="directionType" name="directionType" type="hidden" value="综合类" />
+          <input id="riskPreference" name="riskPreference" type="hidden" value="均衡" />
 
           <div class="toggles">
             <label class="check">
               <input id="allowPrivate" name="allowPrivate" type="checkbox" checked />
               接受民办院校
+              <small id="allowPrivateStatus">正在读取样本数</small>
             </label>
             <label class="check">
               <input id="allowCooperation" name="allowCooperation" type="checkbox" checked />
               接受中外合作
+              <small id="allowCooperationStatus">正在读取样本数</small>
             </label>
           </div>
 
@@ -161,6 +144,18 @@
               <p>只登记浙江省教育考试院、各高校官网等公开官方来源。</p>
             </div>
           </div>
+          <section class="data-quality-panel" id="dataQualityPanel" aria-label="数据可信度">
+            <div class="choice-header">
+              <strong>数据可信度</strong>
+              <span id="dataQualitySummary">正在读取</span>
+            </div>
+            <div class="data-quality-grid" id="dataQualityMetrics">
+              <div><strong>-</strong><span>投档线覆盖</span></div>
+              <div><strong>-</strong><span>专业映射覆盖率</span></div>
+              <div><strong>-</strong><span>解析完成度</span></div>
+              <div><strong>-</strong><span>最近同步时间</span></div>
+            </div>
+          </section>
           <div class="source-actions">
             <button class="secondary wide-action" type="button" id="syncButton">下载/刷新官方来源并同步参考数据</button>
           </div>
