@@ -15,8 +15,9 @@ class DocsHandoffTests(unittest.TestCase):
             "待核验",
             "导出填好的志愿表",
             "filled-wishlist.csv",
+            "导出导入名单核验表",
+            "checked-imported-wishlist.csv",
             "Ran 54 tests",
         ]:
             self.assertNotIn(stale, readme)
-        self.assertIn("导出导入名单核验表", readme)
-        self.assertIn("checked-imported-wishlist.csv", readme)
+        self.assertIn("右侧志愿表", readme)

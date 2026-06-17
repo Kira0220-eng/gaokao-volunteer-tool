@@ -13,7 +13,8 @@ from backend.official_admissions import import_zhejiang_exam_excels
 from backend.official_sync import download_official_sources
 from backend.profile import normalize_profile
 from backend.recommender import recommend_choices, strategy_for_risk_preference
-from backend.wishlist import annotated_to_csv, annotate_wishlist, parse_wishlist_csv
+from backend.subject_requirements import SUBJECT_REQUIREMENTS_SOURCE, download_subject_requirement_pages
+from backend.xlsx_export import build_template_workbook_bytes, build_wishlist_workbook_bytes
 
 
 DISCLAIMER = "本工具只做浙江普通类志愿参考和官方来源核对辅助，不承诺录取，不替代浙江省正式填报系统。正式填报前请回到官方来源核对后再使用。"
@@ -41,10 +42,12 @@ def create_app(db_path: str | Path = "data/admissions.db") -> Flask:
         return store.official_data_stats()
 
     def data_notice(stats: dict[str, int]) -> str:
+        warnings = stats.get("dataQuality", {}).get("fieldCompletenessWarnings", [])
+        warning_text = f"仍有字段需复核：{'；'.join(warnings[:2])}。" if warnings else ""
         return (
             f"当前官方投档库 {stats['officialExamProgramCount']} 条；"
             f"高校官网补充 {stats['schoolOfficialSupplementCount']} 条；"
-            f"AI 已自动整理官方投档线，可先用于筛选、排序和参考。"
+            f"AI 已自动整理官方投档线，可先用于筛选、排序和参考。{warning_text}"
             "正式填报前请回到官方来源核对。"
         )
 
@@ -115,6 +118,12 @@ def create_app(db_path: str | Path = "data/admissions.db") -> Flask:
             if str(saved_file).lower().endswith(".xls")
         ]
         parsed_results = import_zhejiang_exam_excels(store, files=saved_excels)
+        subject_rows, subject_result = download_subject_requirement_pages(
+            store.list_school_codes(),
+            store.list_school_names(),
+        )
+        store.import_subject_requirements(subject_rows, SUBJECT_REQUIREMENTS_SOURCE)
+        results.append(subject_result)
         after = store.official_program_count()
         stats = data_stats()
         return jsonify(
@@ -122,6 +131,7 @@ def create_app(db_path: str | Path = "data/admissions.db") -> Flask:
                 "status": "ok",
                 "results": results,
                 "parsedResults": parsed_results,
+                "subjectRequirementParsedCount": len(subject_rows),
                 "sources": store.list_sources(),
                 "importedCount": max(after - before, 0),
                 "totalOfficialPrograms": after,
@@ -147,42 +157,40 @@ def create_app(db_path: str | Path = "data/admissions.db") -> Flask:
 
     @app.get("/api/recommend/export")
     def export_recommend_template():
-        csv_text = "序号,院校,专业类,选科要求,年份,最低分,最低位次,来源链接,风险提示\n"
         return Response(
-            "\ufeff" + csv_text,
-            mimetype="text/csv; charset=utf-8",
-            headers={"Content-Disposition": "attachment; filename=recommendation-export-template.csv"},
+            build_template_workbook_bytes(),
+            mimetype="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+            headers={"Content-Disposition": "attachment; filename=recommendation-export-template.xlsx"},
         )
 
-    @app.get("/api/wishlist/template")
-    def wishlist_template():
-        csv_text = "院校,专业,省份\n浙江大学,工科试验班,浙江\n杭州电子科技大学,计算机科学与技术,浙江\n"
+    @app.post("/api/wishlist/export")
+    def export_wishlist():
+        payload: dict[str, Any] = request.get_json(silent=True) or {}
+        rows = payload.get("rows")
+        if not isinstance(rows, list):
+            return jsonify({"error": "导出失败：缺少右侧志愿表数据。", "disclaimer": DISCLAIMER}), 400
         return Response(
-            "\ufeff" + csv_text,
-            mimetype="text/csv; charset=utf-8",
-            headers={"Content-Disposition": "attachment; filename=wishlist-template.csv"},
+            build_wishlist_workbook_bytes(rows),
+            mimetype="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+            headers={"Content-Disposition": "attachment; filename=right-side-80-wishlist.xlsx"},
         )
 
-    @app.post("/api/wishlist/annotate")
-    def wishlist_annotate():
-        if "file" not in request.files:
-            return jsonify({"error": "请上传 CSV 志愿名单文件。", "disclaimer": DISCLAIMER}), 400
-        payload = request.form.to_dict(flat=True)
-        for key in ["subjects", "provincePreferences", "majorCategories", "majorPreferences"]:
-            if key in payload:
-                payload[key] = [item for item in payload[key].split(",") if item]
+    @app.get("/api/wishlist")
+    def get_wishlist():
+        data = store.load_wishlist()
+        return jsonify({**data, "disclaimer": DISCLAIMER})
+
+    @app.put("/api/wishlist")
+    def put_wishlist():
+        payload: dict[str, Any] = request.get_json(silent=True) or {}
+        rows = payload.get("rows")
+        if not isinstance(rows, list):
+            return jsonify({"error": "保存失败：缺少右侧志愿表数据。", "disclaimer": DISCLAIMER}), 400
         try:
-            profile = normalize_profile(payload, store.list_rank_segments())
-            rows = parse_wishlist_csv(request.files["file"].read())
-            annotated = annotate_wishlist(rows, profile)
+            data = store.save_wishlist(rows)
         except ValueError as exc:
             return jsonify({"error": str(exc), "disclaimer": DISCLAIMER}), 400
-        csv_text = annotated_to_csv(annotated)
-        return Response(
-            "\ufeff" + csv_text,
-            mimetype="text/csv; charset=utf-8",
-            headers={"Content-Disposition": "attachment; filename=checked-imported-wishlist.csv"},
-        )
+        return jsonify({**data, "status": "ok", "disclaimer": DISCLAIMER})
 
     return app
 

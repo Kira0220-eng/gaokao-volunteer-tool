@@ -8,7 +8,7 @@ PHYSICS = "\u7269\u7406"
 CHEMISTRY = "\u5316\u5b66"
 BIOLOGY = "\u751f\u7269"
 ZHEJIANG = "\u6d59\u6c5f"
-COMPUTER_CATEGORY = "\u8ba1\u7b97\u673a\u7c7b"
+COMPUTER_CATEGORY = "\u5de5\u5b66"
 CS_MAJOR = "\u8ba1\u7b97\u673a\u79d1\u5b66\u4e0e\u6280\u672f"
 AI_MAJOR = "\u4eba\u5de5\u667a\u80fd"
 SOFTWARE_MAJOR = "\u8f6f\u4ef6\u5de5\u7a0b"
@@ -140,7 +140,7 @@ class StrategyRecommenderTests(unittest.TestCase):
             "subjects": [PHYSICS, CHEMISTRY, BIOLOGY],
             "provincePreferences": [],
             "majorCategories": [COMPUTER_CATEGORY],
-            "majorPreferences": [],
+            "majorPreferences": [CS_MAJOR, AI_MAJOR, SOFTWARE_MAJOR],
             "allowPrivate": True,
             "allowCooperation": True,
         }

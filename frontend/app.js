@@ -22,6 +22,7 @@ const dataQualitySummary = document.querySelector("#dataQualitySummary");
 const dataQualityMetrics = document.querySelector("#dataQualityMetrics");
 const subjectChips = document.querySelector("#subjectChips");
 const provinceChips = document.querySelector("#provinceChips");
+const batchChips = document.querySelector("#batchChips");
 const categoryChips = document.querySelector("#categoryChips");
 const majorChips = document.querySelector("#majorChips");
 const subjectCount = document.querySelector("#subjectCount");
@@ -29,9 +30,6 @@ const categoryCount = document.querySelector("#categoryCount");
 const majorCount = document.querySelector("#majorCount");
 const provinceSearch = document.querySelector("#provinceSearch");
 const majorSearch = document.querySelector("#majorSearch");
-const wishlistFile = document.querySelector("#wishlistFile");
-const annotateWishlistButton = document.querySelector("#annotateWishlistButton");
-const wishlistStatus = document.querySelector("#wishlistStatus");
 const strategyModeRecommended = document.querySelector("#strategyModeRecommended");
 const strategyModeCustom = document.querySelector("#strategyModeCustom");
 const riskPreference = document.querySelector("#riskPreference");
@@ -45,6 +43,7 @@ const candidatePoolEl = document.querySelector("#candidatePool");
 const candidatePoolCount = document.querySelector("#candidatePoolCount");
 const wishlistBoard = document.querySelector("#wishlistBoard");
 const wishlistCount = document.querySelector("#wishlistCount");
+const resultStaleNotice = document.querySelector("#resultStaleNotice");
 const wishlistActionStatus = document.querySelector("#wishlistActionStatus");
 const fillDefaultWishlistButton = document.querySelector("#fillDefaultWishlistButton");
 const clearWishlistButton = document.querySelector("#clearWishlistButton");
@@ -106,6 +105,7 @@ const chineseTierToKey = {
 const state = {
   subjects: [],
   provinces: [],
+  batches: [],
   categories: [],
   majors: [],
   strategy: {
@@ -119,6 +119,7 @@ const state = {
   options: {
     subjects: [],
     provinces: [],
+    batches: [],
     majorCategories: [],
     majors: [],
     majorMap: {},
@@ -126,6 +127,8 @@ const state = {
 };
 
 let latestResult = null;
+let latestPayloadSignature = "";
+let resultsStale = false;
 let dataReviewWarningShown = false;
 let resizePointerId = null;
 let resizeStartX = 0;
@@ -315,12 +318,6 @@ function escapeHtml(value) {
     .replaceAll("'", "&#039;");
 }
 
-function escapeCsv(value) {
-  const text = String(value ?? "");
-  if (!/[",\r\n]/.test(text)) return text;
-  return `"${text.replaceAll('"', '""')}"`;
-}
-
 function displayRequiredSubjects(value) {
   const text = String(value || "").trim();
   if (!text) return "不限";
@@ -341,26 +338,6 @@ function officialFieldsForDisplay(item) {
     sourceUrl: fields.sourceUrl || item.sourceEvidence?.url || item.source_url || "",
     sourceTitle: fields.sourceTitle || item.sourceEvidence?.title || item.source_title || "官方公开来源",
   };
-}
-
-function renderOfficialFieldGrid(item, compact = false) {
-  const fields = officialFieldsForDisplay(item);
-  const pairs = [
-    ["院校代码", fields.schoolCode],
-    ["专业代码", fields.majorCode],
-    ["计划数", fields.planCount],
-    ["批次", fields.batch],
-    ["选考要求", fields.requiredSubjects],
-    ["学费", fields.tuition],
-  ];
-  if (!compact) pairs.push(["备注", fields.programNote]);
-  return `
-    <dl class="official-fields${compact ? " compact-official-fields" : ""}">
-      ${pairs
-        .map(([label, value]) => `<div><dt>${escapeHtml(label)}</dt><dd>${escapeHtml(value)}</dd></div>`)
-        .join("")}
-    </dl>
-  `;
 }
 
 function tierKeyForItem(item) {
@@ -408,6 +385,49 @@ function toggleValue(list, value, limit) {
   return true;
 }
 
+function currentPayloadSignature() {
+  const data = new FormData(form);
+  return JSON.stringify({
+    score: String(data.get("score") || "").trim(),
+    rank: String(data.get("rank") || "").trim(),
+    subjects: [...state.subjects].sort(),
+    provinces: [...state.provinces].sort(),
+    batches: [...state.batches].sort(),
+    categories: [...state.categories].sort(),
+    majors: [...state.majors].sort(),
+    allowPrivate: data.get("allowPrivate") === "on",
+    allowCooperation: data.get("allowCooperation") === "on",
+    riskPreference: data.get("riskPreference"),
+    strategy: state.strategy.bands.map((band) => ({
+      id: band.id,
+      tier: band.tier,
+      minGap: band.minGap,
+      maxGap: band.maxGap,
+      targetSlots: band.targetSlots,
+      candidateSlots: band.candidateSlots,
+    })),
+  });
+}
+
+function markResultsStale(reason) {
+  if (!latestResult) return;
+  resultsStale = true;
+  const message = `${reason}，条件已变，请重新生成。旧结果已标记为过期，不能继续当作当前条件结果使用。`;
+  resultStaleNotice.textContent = message;
+  resultStaleNotice.classList.remove("hidden");
+  formMessage.textContent = message;
+  copyButton.disabled = true;
+  downloadWishlistButton.disabled = true;
+  wishlistActionStatus.textContent = "条件已变，请重新生成后再调整右侧志愿表。";
+}
+
+function markResultsFresh(payloadSignature) {
+  latestPayloadSignature = payloadSignature;
+  resultsStale = false;
+  resultStaleNotice.textContent = "";
+  resultStaleNotice.classList.add("hidden");
+}
+
 function renderChip(container, value, selected, onClick) {
   const button = document.createElement("button");
   button.type = "button";
@@ -427,6 +447,7 @@ function renderSubjects() {
         formMessage.textContent = message;
         showAppAlert(message);
       }
+      markResultsStale("选科已变化");
       renderSubjects();
     });
   });
@@ -441,19 +462,33 @@ function renderProvinces() {
     .forEach((province) => {
       renderChip(provinceChips, province, state.provinces.includes(province), () => {
         toggleValue(state.provinces, province);
+        markResultsStale("院校省份已变化");
         renderProvinces();
       });
     });
 }
 
+function renderBatches() {
+  batchChips.innerHTML = "";
+  const batches = state.options.batches?.length ? state.options.batches : ["第一段", "第二段"];
+  batches.forEach((batch) => {
+    renderChip(batchChips, batch, state.batches.includes(batch), () => {
+      toggleValue(state.batches, batch);
+      markResultsStale("批次已变化");
+      renderBatches();
+    });
+  });
+}
+
 function renderCategories() {
   categoryChips.innerHTML = "";
   state.options.majorCategories.forEach((category) => {
-    renderChip(categoryChips, category, state.categories.includes(category), () => {
-      toggleValue(state.categories, category);
-      renderCategories();
-      renderMajors();
-    });
+      renderChip(categoryChips, category, state.categories.includes(category), () => {
+        toggleValue(state.categories, category);
+        markResultsStale("专业门类已变化");
+        renderCategories();
+        renderMajors();
+      });
   });
   categoryCount.textContent = `已选 ${state.categories.length} 个，不选表示不限`;
 }
@@ -468,15 +503,19 @@ function selectedMajorOptions() {
 function renderMajors() {
   const needle = majorSearch.value.trim();
   majorChips.innerHTML = "";
-  selectedMajorOptions()
-    .filter((major) => !needle || major.includes(needle))
+  const matchingMajors = selectedMajorOptions()
+    .filter((major) => !needle || major.includes(needle));
+  const visibleMajors = needle ? matchingMajors.slice(0, 160) : matchingMajors.slice(0, 120);
+  visibleMajors
     .forEach((major) => {
       renderChip(majorChips, major, state.majors.includes(major), () => {
         toggleValue(state.majors, major);
+        markResultsStale("具体专业已变化");
         renderMajors();
       });
     });
-  majorCount.textContent = `已选 ${state.majors.length} 个，不选表示不限`;
+  const suffix = matchingMajors.length > visibleMajors.length ? `，当前显示 ${visibleMajors.length}/${matchingMajors.length} 个，请搜索缩小范围` : "";
+  majorCount.textContent = `已选 ${state.majors.length} 个，不选表示不限${suffix}`;
 }
 
 function updateStrategyTotals() {
@@ -625,6 +664,7 @@ function formToPayload() {
     subjects: state.subjects,
     directionType: data.get("directionType"),
     provincePreferences: state.provinces,
+    batchPreferences: state.batches,
     majorCategories: state.categories,
     majorPreferences: state.majors,
     riskPreference: data.get("riskPreference"),
@@ -650,7 +690,8 @@ function renderFilterSummary(summary, recommendations) {
     <strong>筛选条件：</strong>
     选科 ${escapeHtml((summary.subjects || []).join("、")) || "未选"}；
     省份 ${escapeHtml((summary.provincePreferences || []).join("、") || "全国不限")}；
-    大类 ${escapeHtml((summary.majorCategories || []).join("、") || "不限")}；
+    批次 ${escapeHtml((summary.batchPreferences || []).join("、") || "不限")}；
+    门类 ${escapeHtml((summary.majorCategories || []).join("、") || "不限")}；
     专业 ${escapeHtml((summary.majorPreferences || []).join("、") || "不限")}
     <br />
     <strong>已生成：</strong>${escapeHtml(recommendations.totalUnits || 0)} / ${escapeHtml(recommendations.targetUnits || 80)} 个右侧默认志愿；
@@ -687,18 +728,30 @@ function formatSyncTime(value) {
   });
 }
 
+function shouldShowParseCompletion(quality = {}) {
+  return Boolean(quality.showParseCompletion) && Number(quality.parseDisplaySourceCount || 0) > 0;
+}
+
 function renderDataQuality(quality = {}) {
   if (!dataQualityMetrics) return;
   const officialCount = Number(quality.officialExamProgramCount || 0);
-  const parsedSourceCount = Number(quality.parsedSourceCount || 0);
-  const parseRequiredSourceCount = Number(quality.parseRequiredSourceCount || 0);
-  dataQualitySummary.textContent = `官方投档线 ${officialCount} 条`;
-  dataQualityMetrics.innerHTML = `
-    <div><strong>浙江2025一段/二段 ${escapeHtml(officialCount)} 条</strong><span>投档线覆盖</span></div>
-    <div><strong>${escapeHtml(formatPercent(quality.majorMappingCoveragePercent))}</strong><span>专业映射覆盖率，未分类 ${escapeHtml(quality.uncategorizedProgramCount || 0)} 条</span></div>
-    <div><strong>${escapeHtml(formatPercent(quality.parseCompletionPercent))}</strong><span>解析完成度，${escapeHtml(parsedSourceCount)} / ${escapeHtml(parseRequiredSourceCount)} 个来源</span></div>
-    <div><strong>${escapeHtml(formatSyncTime(quality.latestSyncAt))}</strong><span>最近同步时间</span></div>
-  `;
+  const parsedTargetSourceCount = Number(quality.parsedParseTargetSourceCount ?? quality.parsedDisplaySourceCount ?? 0);
+  const parseTargetSourceCount = Number(quality.parseTargetSourceCount ?? quality.parseDisplaySourceCount ?? 0);
+  const metrics = [
+    `<div><strong>浙江2025一段/二段 ${escapeHtml(officialCount)} 条</strong><span>投档线覆盖</span></div>`,
+    `<div><strong>${escapeHtml(formatPercent(quality.majorMappingCoveragePercent))}</strong><span>专业映射覆盖率，未分类 ${escapeHtml(quality.uncategorizedProgramCount || 0)} 条</span></div>`,
+    `<div><strong>${escapeHtml(quality.pendingSubjectRequirementCount || 0)} 条</strong><span>选科要求需复核</span></div>`,
+    `<div><strong>${escapeHtml(quality.missingTuitionCount || 0)} 条</strong><span>学费缺失</span></div>`,
+  ];
+  if (shouldShowParseCompletion(quality)) {
+    metrics.push(
+      `<div><strong>${escapeHtml(formatPercent(quality.parseCompletionPercent))}</strong><span>投档线表解析，${escapeHtml(parsedTargetSourceCount)} / ${escapeHtml(parseTargetSourceCount)} 个</span></div>`,
+    );
+  }
+  metrics.push(`<div><strong>${escapeHtml(formatSyncTime(quality.latestSyncAt))}</strong><span>最近同步时间</span></div>`);
+  const warnings = quality.fieldCompletenessWarnings || [];
+  dataQualitySummary.textContent = warnings.length ? `官方投档线 ${officialCount} 条，仍有字段缺失` : `官方投档线 ${officialCount} 条`;
+  dataQualityMetrics.innerHTML = metrics.join("");
 }
 
 function applySampleAvailability(quality = {}) {
@@ -748,7 +801,6 @@ function renderAdvice(advice) {
     return;
   }
   adviceEl.innerHTML = `
-    <p class="subtitle">${escapeHtml(advice.title)}</p>
     ${advice.sections
       .map(
         (section) => `
@@ -825,7 +877,6 @@ function renderCandidateCard(item) {
         <span>${escapeHtml(item.scoreBand || "")}</span>
         <span>差 ${escapeHtml(item.scoreGap ?? "")}</span>
       </div>
-      ${renderOfficialFieldGrid(item, true)}
       <p>${escapeHtml(item.sortReason || item.expansionReason || "")}</p>
       <button class="secondary compact-action add-candidate" type="button" data-key="${escapeHtml(key)}" ${selected ? "disabled" : ""}>${selected ? "已在右侧" : "加入右侧"}</button>
     </article>
@@ -836,8 +887,8 @@ function renderWishlist() {
   updateWishlistRanks();
   wishlistCount.textContent = `${state.wishlist.length} / 80`;
   wishlistCount.classList.toggle("invalid", state.wishlist.length !== 80);
-  copyButton.disabled = !latestResult;
-  downloadWishlistButton.disabled = state.wishlist.length === 0;
+  copyButton.disabled = resultsStale || !latestResult;
+  downloadWishlistButton.disabled = resultsStale || state.wishlist.length === 0;
 
   if (!state.wishlist.length) {
     wishlistBoard.innerHTML = '<p class="results-empty drop-empty">把左侧候选拖到这里，或点击“填入推荐80表”。</p>';
@@ -854,7 +905,6 @@ function renderWishlist() {
           <div class="wishlist-detail">
             <div><span class="tag ${tierMeta[tier].className}">${tierMeta[tier].tag}</span><strong>${escapeHtml(item.university)}</strong></div>
             <p>${escapeHtml(item.major)} · ${escapeHtml(item.min_score)}分 · ${escapeHtml(item.scoreBand || "")}</p>
-            ${renderOfficialFieldGrid(item, true)}
             <small>${escapeHtml(item.sortReason || item.expansionReason || "")}</small>
           </div>
           <div class="wishlist-tools">
@@ -917,7 +967,30 @@ function setWishlist(items) {
   updateWishlistRanks();
 }
 
+async function persistWishlist() {
+  try {
+    const response = await fetch("/api/wishlist", {
+      method: "PUT",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ rows: buildWishlistExportRows() }),
+    });
+    const data = await response.json().catch(() => ({}));
+    if (!response.ok) throw new Error(data.error || "保存失败");
+    wishlistActionStatus.textContent = `右侧志愿表已保存，共 ${data.count} 个。`;
+  } catch (error) {
+    const message = error.message || "保存失败";
+    wishlistActionStatus.textContent = `右侧志愿表未保存：${message}`;
+    showAppAlert(wishlistActionStatus.textContent);
+  }
+}
+
 function addToWishlist(item) {
+  if (resultsStale) {
+    const message = "条件已变，请重新生成后再调整右侧志愿表。";
+    wishlistActionStatus.textContent = message;
+    showAppAlert(message);
+    return;
+  }
   if (state.wishlist.length >= 80) {
     const message = "80个志愿已满，无法添加。请先移除一个志愿。";
     wishlistActionStatus.textContent = message;
@@ -934,22 +1007,37 @@ function addToWishlist(item) {
   state.wishlist.splice(findWishlistInsertIndexByScore(copy), 0, copy);
   wishlistActionStatus.textContent = "已按分数插入右侧志愿表。";
   renderWishlist();
+  persistWishlist();
 }
 
 function moveWishlistItem(fromIndex, toIndex) {
+  if (resultsStale) {
+    const message = "条件已变，请重新生成后再调整右侧志愿表。";
+    wishlistActionStatus.textContent = message;
+    showAppAlert(message);
+    return;
+  }
   if (fromIndex === toIndex || fromIndex < 0 || fromIndex >= state.wishlist.length) return;
   const boundedTarget = Math.max(0, Math.min(toIndex, state.wishlist.length - 1));
   const [item] = state.wishlist.splice(fromIndex, 1);
   state.wishlist.splice(boundedTarget, 0, item);
   wishlistActionStatus.textContent = "右侧顺序已调整。";
   renderWishlist();
+  persistWishlist();
 }
 
 function removeWishlistItem(index) {
+  if (resultsStale) {
+    const message = "条件已变，请重新生成后再调整右侧志愿表。";
+    wishlistActionStatus.textContent = message;
+    showAppAlert(message);
+    return;
+  }
   if (index < 0 || index >= state.wishlist.length) return;
   state.wishlist.splice(index, 1);
   wishlistActionStatus.textContent = "已从右侧移除。";
   renderWishlist();
+  persistWishlist();
 }
 
 function renderWorkspace(recommendations) {
@@ -966,6 +1054,7 @@ function renderWorkspace(recommendations) {
   wishlistActionStatus.textContent = recommendations.message || "已生成候选池和右侧志愿表。";
   renderCandidatePool();
   renderWishlist();
+  persistWishlist();
 }
 
 function resultItemsForText(data) {
@@ -979,13 +1068,12 @@ function resultToText(data) {
   lines.push(`分数：${data.profile.score}；位次：${data.profile.rank}${data.profile.rankEstimated ? "（估算）" : ""}`);
   lines.push(`选科：${data.profile.subjects.join("、")}`);
   lines.push(`省份：${data.profile.provincePreferences.join("、") || "全国不限"}`);
+  lines.push(`批次：${data.profile.batchPreferences.join("、") || "不限"}`);
   lines.push(`专业：${data.profile.majorPreferences.join("、") || data.profile.majorCategories.join("、") || "不限"}`);
   lines.push("");
   resultItemsForText(data).forEach((item, index) => {
     const fields = officialFieldsForDisplay(item);
     lines.push(`${index + 1}. ${item.university} - ${item.major}，${item.tierLabel || item.tier || ""}，最低分 ${item.min_score}，最低位次 ${item.min_rank}`);
-    lines.push(`   院校代码：${fields.schoolCode}；专业代码：${fields.majorCode}；计划数：${fields.planCount}；批次：${fields.batch}`);
-    lines.push(`   选考要求：${fields.requiredSubjects}；学费：${fields.tuition}；备注：${fields.programNote}`);
     lines.push(`   分数段：${item.scoreBand || "未分段"}；匹配：${item.matchLevel || "严格匹配"}；${item.expansionReason || ""}`);
     lines.push(`   来源：${fields.sourceUrl || "暂无"}`);
   });
@@ -1006,7 +1094,32 @@ function hideCopyFallback() {
   copyFallbackText.value = "";
 }
 
-function downloadWishlistCsv() {
+function buildWishlistExportRows() {
+  return state.wishlist.map((item, index) => {
+    const fields = officialFieldsForDisplay(item);
+    return {
+      sequence: index + 1,
+      tier: item.tierLabel || item.tier || "",
+      university: item.university,
+      major: item.major,
+      schoolCode: fields.schoolCode,
+      majorCode: fields.majorCode,
+      province: item.school_province || item.province || "",
+      city: item.city || "",
+      batch: fields.batch,
+      planCount: fields.planCount,
+      year: item.year || "",
+      minScore: item.min_score || "",
+      minRank: item.min_rank || "",
+      scoreGap: item.scoreGap ?? "",
+      scoreBand: item.scoreBand || "",
+      matchLevel: item.matchLevel || "严格匹配",
+      sourceUrl: fields.sourceUrl,
+    };
+  });
+}
+
+async function downloadWishlistWorkbook() {
   if (!state.wishlist.length) {
     const message = "右侧志愿表还没有内容，请先生成或加入志愿后再导出。";
     wishlistActionStatus.textContent = message;
@@ -1021,46 +1134,34 @@ function downloadWishlistCsv() {
     showAppAlert(message);
     return;
   }
-  const header = ["序号", "梯度", "院校", "专业", "院校代码", "专业代码", "省份", "城市", "批次", "计划数", "选科要求", "学费", "备注", "年份", "最低分", "最低位次", "分差", "分数段", "匹配方式", "来源链接", "排序说明"];
-  const rows = state.wishlist.map((item, index) => {
-    const fields = officialFieldsForDisplay(item);
-    return [
-      index + 1,
-      item.tierLabel || item.tier || "",
-      item.university,
-      item.major,
-      fields.schoolCode,
-      fields.majorCode,
-      item.school_province || item.province || "",
-      item.city || "",
-      fields.batch,
-      fields.planCount,
-      fields.requiredSubjects,
-      fields.tuition,
-      fields.programNote,
-      item.year || "",
-      item.min_score || "",
-      item.min_rank || "",
-      item.scoreGap ?? "",
-      item.scoreBand || "",
-      item.matchLevel || "严格匹配",
-      fields.sourceUrl,
-      item.sortReason || item.expansionReason || "",
-    ];
-  });
-  const csv = "\ufeff" + [header, ...rows].map((row) => row.map(escapeCsv).join(",")).join("\r\n");
-  const blob = new Blob([csv], { type: "text/csv;charset=utf-8" });
-  const url = URL.createObjectURL(blob);
-  const link = document.createElement("a");
-  link.href = url;
-  link.download = "right-side-80-wishlist.csv";
-  link.style.display = "none";
-  document.body.appendChild(link);
-  link.click();
-  link.remove();
-  URL.revokeObjectURL(url);
-  copyStatus.textContent = "右侧80志愿表已导出";
-  showAppAlert("导出成功：右侧80志愿表已下载。", "导出成功");
+  try {
+    const response = await fetch("/api/wishlist/export", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ rows: buildWishlistExportRows() }),
+    });
+    if (!response.ok) {
+      const data = await response.json().catch(() => ({}));
+      throw new Error(data.error || "导出失败");
+    }
+    const blob = await response.blob();
+    const url = URL.createObjectURL(blob);
+    const link = document.createElement("a");
+    link.href = url;
+    link.download = "right-side-80-wishlist.xlsx";
+    link.style.display = "none";
+    document.body.appendChild(link);
+    link.click();
+    link.remove();
+    URL.revokeObjectURL(url);
+    copyStatus.textContent = "右侧80志愿表已导出";
+    showAppAlert("导出成功：右侧80志愿表已下载。", "导出成功");
+  } catch (error) {
+    const message = error.message || "导出失败";
+    copyStatus.textContent = message;
+    wishlistActionStatus.textContent = message;
+    showAppAlert(message);
+  }
 }
 
 function renderResult(data) {
@@ -1076,7 +1177,9 @@ function renderResult(data) {
   renderAdvice(data.advice);
   copyButton.disabled = false;
   copyStatus.textContent = "";
+  markResultsFresh(currentPayloadSignature());
   hideCopyFallback();
+  window.scrollTo({ top: 0, behavior: "smooth" });
 }
 
 async function loadOptions() {
@@ -1084,6 +1187,7 @@ async function loadOptions() {
   state.options = await response.json();
   renderSubjects();
   renderProvinces();
+  renderBatches();
   renderCategories();
   renderMajors();
 }
@@ -1189,25 +1293,30 @@ strategyModeRecommended.addEventListener("change", () => {
   if (!strategyModeRecommended.checked) return;
   state.strategy.mode = "recommended";
   applyRecommendedStrategyFromRisk();
+  markResultsStale("策略已变化");
 });
 
 strategyModeCustom.addEventListener("change", () => {
   if (!strategyModeCustom.checked) return;
   state.strategy.mode = "custom";
   renderStrategySettings();
+  markResultsStale("策略已变化");
 });
 
 resetStrategyButton.addEventListener("click", () => {
   state.strategy.mode = "recommended";
   applyRecommendedStrategyFromRisk();
+  markResultsStale("策略已变化");
 });
 
 riskPreference.addEventListener("change", () => {
   applyRecommendedStrategyFromRisk();
+  markResultsStale("策略已变化");
 });
 
 candidateMultiplier.addEventListener("input", () => {
   state.strategy.candidateMultiplier = Math.max(1, Number(candidateMultiplier.value || 1));
+  markResultsStale("策略已变化");
 });
 
 applyCandidateMultiplierButton.addEventListener("click", () => {
@@ -1221,6 +1330,7 @@ applyCandidateMultiplierButton.addEventListener("click", () => {
     };
   });
   renderStrategySettings();
+  markResultsStale("策略已变化");
 });
 
 addStrategyBandButton.addEventListener("click", () => {
@@ -1234,11 +1344,13 @@ addStrategyBandButton.addEventListener("click", () => {
     candidateSlots: 0,
   });
   renderStrategySettings();
+  markResultsStale("策略已变化");
 });
 
 form.addEventListener("submit", async (event) => {
   event.preventDefault();
   formMessage.textContent = "正在生成方案...";
+  const payloadSignature = currentPayloadSignature();
   let payload;
   try {
     payload = formToPayload();
@@ -1262,6 +1374,7 @@ form.addEventListener("submit", async (event) => {
     const data = await response.json();
     if (!response.ok) throw new Error(data.error || "生成失败");
     renderResult(data);
+    markResultsFresh(payloadSignature);
     formMessage.textContent = data.recommendations.message;
   } catch (error) {
     formMessage.textContent = error.message;
@@ -1283,18 +1396,32 @@ copyButton.addEventListener("click", async () => {
   }
 });
 
-downloadWishlistButton.addEventListener("click", downloadWishlistCsv);
+downloadWishlistButton.addEventListener("click", downloadWishlistWorkbook);
 
 fillDefaultWishlistButton.addEventListener("click", () => {
+  if (resultsStale) {
+    const message = "条件已变，请重新生成后再调整右侧志愿表。";
+    wishlistActionStatus.textContent = message;
+    showAppAlert(message);
+    return;
+  }
   setWishlist(state.defaultWishlist);
   wishlistActionStatus.textContent = "已恢复为系统推荐的右侧志愿表。";
   renderWishlist();
+  persistWishlist();
 });
 
 clearWishlistButton.addEventListener("click", () => {
+  if (resultsStale) {
+    const message = "条件已变，请重新生成后再调整右侧志愿表。";
+    wishlistActionStatus.textContent = message;
+    showAppAlert(message);
+    return;
+  }
   state.wishlist = [];
   wishlistActionStatus.textContent = "右侧已清空。";
   renderWishlist();
+  persistWishlist();
 });
 
 wishlistBoard.addEventListener("dragover", (event) => {
@@ -1354,51 +1481,12 @@ if (importButton) {
 provinceSearch.addEventListener("input", renderProvinces);
 majorSearch.addEventListener("input", renderMajors);
 
-annotateWishlistButton.addEventListener("click", async () => {
-  if (state.subjects.length !== 3) {
-    wishlistStatus.textContent = "请先选择3门选科。";
-    showAppAlert("请先选择3门选科。");
-    return;
-  }
-  if (!wishlistFile.files.length) {
-    wishlistStatus.textContent = "请先选择CSV志愿名单。";
-    showAppAlert("请先选择CSV志愿名单。");
-    return;
-  }
-  const payload = formToPayload();
-  const formData = new FormData();
-  formData.append("file", wishlistFile.files[0]);
-  formData.append("score", payload.score);
-  formData.append("rank", payload.rank);
-  formData.append("subjects", payload.subjects.join(","));
-  formData.append("provincePreferences", payload.provincePreferences.join(","));
-  formData.append("majorCategories", payload.majorCategories.join(","));
-  formData.append("majorPreferences", payload.majorPreferences.join(","));
-  formData.append("allowPrivate", payload.allowPrivate);
-  formData.append("allowCooperation", payload.allowCooperation);
-  wishlistStatus.textContent = "正在生成表格...";
-  try {
-    const response = await fetch("/api/wishlist/annotate", { method: "POST", body: formData });
-    if (!response.ok) {
-      const data = await response.json();
-      throw new Error(data.error || "导出失败");
-    }
-    const blob = await response.blob();
-    const url = URL.createObjectURL(blob);
-    const link = document.createElement("a");
-    link.href = url;
-    link.download = "checked-imported-wishlist.csv";
-    link.style.display = "none";
-    document.body.appendChild(link);
-    link.click();
-    link.remove();
-    URL.revokeObjectURL(url);
-    wishlistStatus.textContent = "已导出导入名单核验表";
-    showAppAlert("导出成功：导入名单核验表已下载。", "导出成功");
-  } catch (error) {
-    wishlistStatus.textContent = error.message;
-    showAppAlert(error.message);
-  }
+["score", "rank"].forEach((id) => {
+  document.querySelector(`#${id}`)?.addEventListener("input", () => markResultsStale("分数或位次已变化"));
+});
+
+[allowPrivateInput, allowCooperationInput].forEach((input) => {
+  input?.addEventListener("change", () => markResultsStale("院校类型条件已变化"));
 });
 
 renderStrategySettings();

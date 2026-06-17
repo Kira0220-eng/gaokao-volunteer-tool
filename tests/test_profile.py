@@ -29,7 +29,7 @@ class ProfileTests(unittest.TestCase):
                 "subjects": ["物理", "化学", "生物"],
                 "directionType": "理工类",
                 "provincePreferences": ["浙江", "上海"],
-                "majorCategories": ["计算机类", "工科类"],
+                "majorCategories": ["工学"],
                 "majorPreferences": ["计算机科学与技术", "软件工程"],
             },
             [{"score": 650, "rank": 7000}],

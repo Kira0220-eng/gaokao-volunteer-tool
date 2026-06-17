@@ -187,12 +187,27 @@ def _band_for_score_gap(score_gap: int, bands: list[dict[str, Any]]) -> dict[str
     return None
 
 
+def _rank_adjusted_band(candidate: dict[str, Any], band: dict[str, Any], user_rank: int, bands: list[dict[str, Any]]) -> tuple[dict[str, Any], str]:
+    if user_rank <= 0:
+        return band, ""
+    rank_gap = int(candidate.get("rank_gap") or 0)
+    if rank_gap >= 0 or band["tier"] == "aspire":
+        return band, ""
+    if abs(rank_gap) < max(5000, round(user_rank * 0.35)):
+        return band, ""
+    aspire_bands = [item for item in bands if item["tier"] == "aspire"]
+    if not aspire_bands:
+        return band, ""
+    adjusted = aspire_bands[-1]
+    return adjusted, f"位次风险校正：往年最低位次比当前位次靠前 {abs(rank_gap)} 名，已按冲刺处理。"
+
+
 def subjects_satisfy_requirement(selected_subjects: list[str], required_subjects: Any) -> bool:
     required = _list(required_subjects)
     if not required or required == ["不限"] or "不限" in required:
         return True
     if required == ["待核验"] or "待核验" in required:
-        return True
+        return False
     selected = set(selected_subjects)
     return set(required).issubset(selected)
 
@@ -203,15 +218,21 @@ def _matches_province(program: dict[str, Any], provinces: list[str]) -> bool:
     return _text(program.get("school_province") or program.get("province")) in provinces
 
 
+def _matches_batch(program: dict[str, Any], batches: list[str]) -> bool:
+    if not batches:
+        return True
+    return _text(program.get("batch")) in batches
+
+
 def _matches_major(program: dict[str, Any], categories: list[str], majors: list[str]) -> bool:
     if not categories and not majors:
         return True
     category = _text(program.get("major_category"))
     major = _text(program.get("major"))
     tags = _text(program.get("major_tags"))
-    if categories and category in categories:
-        return True
-    return any(keyword and (keyword in major or keyword in tags or keyword in category) for keyword in majors)
+    category_matched = not categories or category in categories
+    major_matched = not majors or any(keyword and (keyword in major or keyword in tags or keyword in category) for keyword in majors)
+    return category_matched and major_matched
 
 
 def _match_info(program: dict[str, Any], provinces: list[str], categories: list[str], majors: list[str]) -> tuple[str, str]:
@@ -224,7 +245,7 @@ def _match_info(program: dict[str, Any], provinces: list[str], categories: list[
         return "严格匹配", "完全符合当前专业和省份偏好。"
     if province_matched and not major_matched:
         if has_major_preference:
-            return "扩展专业", "为补满80个，在已选省份内从具体专业/专业大类扩展到其他专业。"
+            return "扩展专业", "为补满80个，在已选省份内从具体专业/专业门类扩展到其他专业。"
         return "严格匹配", "未限制专业，符合当前省份偏好。"
     if major_matched and not province_matched:
         if has_province_preference:
@@ -291,11 +312,14 @@ def _risk_flags(tier: str, program: dict[str, Any]) -> list[str]:
         flags.append("民办院校需确认学费和家庭预算")
     if program.get("source_status") != "official_verified":
         flags.append("正式填报前请回到官方来源核对年份、批次、选科和专业备注")
+    if program.get("rankAdjustment"):
+        flags.append(program["rankAdjustment"])
     return flags
 
 
 def _eligible(programs: list[dict[str, Any]], profile: dict[str, Any]) -> list[dict[str, Any]]:
     selected_subjects = _list(profile.get("subjects"))
+    batches = _list(profile.get("batchPreferences"))
     allow_private = _bool_value(profile.get("allowPrivate"), True)
     allow_cooperation = _bool_value(profile.get("allowCooperation"), True)
     rows = []
@@ -309,6 +333,8 @@ def _eligible(programs: list[dict[str, Any]], profile: dict[str, Any]) -> list[d
         if not city or city == UNVERIFIED_LOCATION:
             continue
         if not subjects_satisfy_requirement(selected_subjects, program.get("required_subjects") or program.get("subject")):
+            continue
+        if not _matches_batch(program, batches):
             continue
         if not allow_private and program.get("school_type") == "民办":
             continue
@@ -341,10 +367,10 @@ def _major_fit_level(program: dict[str, Any], categories: list[str], majors: lis
     tags = _text(program.get("major_tags"))
     if majors and any(keyword == major for keyword in majors):
         return 0
-    if categories and category in categories:
-        return 0 if not majors else 1
     if majors and any(keyword and (keyword in major or keyword in tags or keyword in category) for keyword in majors):
-        return 1
+        return 0 if not categories or category in categories else 1
+    if categories and category in categories:
+        return 0
     return 9
 
 
@@ -424,12 +450,14 @@ def _fill_summary(selected: list[dict[str, Any]], target_units: int, hard_eligib
     expanded_count = len(selected) - strict_count
     expanded_levels = sorted({item.get("matchLevel") for item in selected if item.get("matchLevel") != "严格匹配"})
     notes = []
-    if expanded_count:
+    if len(selected) < target_units:
+        notes.append(f"当前硬条件下只找到 {len(selected)} 个真实正式志愿，离目标 {target_units} 个还差 {target_units - len(selected)} 个。")
+    elif expanded_count:
         notes.append(f"严格匹配不足{target_units}个，已按规则补入 {expanded_count} 个扩展志愿。")
     else:
         notes.append("本次结果均为严格匹配志愿。")
     for level in expanded_levels:
-        notes.append(f"包含{level}志愿，页面每条都显示补入原因。")
+        notes.append(f"本次包含{level}志愿，补入原因已写在对应志愿说明里。")
     if hard_eligible_count < target_units:
         notes.append(f"硬条件下官方可用候选只有 {hard_eligible_count} 个，系统不会编造到80个。")
     return {
@@ -444,6 +472,7 @@ def _fill_summary(selected: list[dict[str, Any]], target_units: int, hard_eligib
 
 def _build_candidates(programs: list[dict[str, Any]], profile: dict[str, Any]) -> tuple[list[dict[str, Any]], dict[str, list[str]]]:
     provinces = _list(profile.get("provincePreferences"))
+    batches = _list(profile.get("batchPreferences"))
     categories = _list(profile.get("majorCategories"))
     majors = _list(profile.get("majorPreferences"))
     user_rank = int(profile.get("rank") or 0)
@@ -465,6 +494,7 @@ def _build_candidates(programs: list[dict[str, Any]], profile: dict[str, Any]) -
 
     return candidates, {
         "provinces": provinces,
+        "batches": batches,
         "categories": categories,
         "majors": majors,
     }
@@ -543,6 +573,7 @@ def _build_candidate_pool(
         band = _band_for_score_gap(score_gap, strategy["bands"])
         if not band:
             continue
+        band, rank_adjustment = _rank_adjusted_band(candidate, band, int(profile.get("rank") or 0), strategy["bands"])
         major_fit = _major_fit_level(candidate, filters["categories"], filters["majors"])
         if has_major_filter and major_fit >= 9 and not allow_major_expansion:
             continue
@@ -557,6 +588,7 @@ def _build_candidate_pool(
         item["candidateSlots"] = band["candidateSlots"]
         item["_majorFitLevel"] = major_fit
         item["_bandOrder"] = strategy["bands"].index(band)
+        item["rankAdjustment"] = rank_adjustment
         item["sortReason"] = _sort_reason(item)
         annotated.append(item)
 
@@ -639,6 +671,26 @@ def _default_wishlist_from_pool(candidate_pool: list[dict[str, Any]], strategy: 
     return wishlist
 
 
+def _formal_shortages(default_wishlist: list[dict[str, Any]], strategy: dict[str, Any]) -> list[dict[str, Any]]:
+    shortages = []
+    for band in strategy["bands"]:
+        actual = len([item for item in default_wishlist if item.get("bandId") == band["id"]])
+        target = int(band.get("targetSlots") or 0)
+        if actual >= target:
+            continue
+        shortages.append(
+            {
+                "bandId": band["id"],
+                "tier": band["tier"],
+                "scoreBand": band["scoreBand"],
+                "targetSlots": target,
+                "actual": actual,
+                "missing": target - actual,
+            }
+        )
+    return shortages
+
+
 def recommend_choices(
     programs: list[dict[str, Any]],
     profile: dict[str, Any],
@@ -700,11 +752,12 @@ def recommend_choices(
         message = f"已按当前冲稳保策略生成{total}个正式志愿，并提供{len(candidate_pool)}个候选供拖拽选择。"
 
     fill_summary = _fill_summary(selected, target_units, len(candidates))
+    formal_shortages = _formal_shortages(default_wishlist, strategy)
     notes = list(fill_summary.get("notes", []))
-    for shortage in shortages:
-        if shortage["available"] < shortage["candidateSlots"]:
+    for shortage in formal_shortages:
+        if shortage["missing"] > 0:
             notes.append(
-                f"{TIER_LABELS[shortage['tier']]}{shortage['scoreBand']}候选不足：需要{shortage['candidateSlots']}个，当前{shortage['available']}个。"
+                f"{TIER_LABELS[shortage['tier']]}{shortage['scoreBand']}正式志愿仍缺 {shortage['missing']} 个：目标 {shortage['targetSlots']} 个，当前 {shortage['actual']} 个。"
             )
     fill_summary["notes"] = notes
     expansion_suggestions = [{"reason": note, "university": "", "major": ""} for note in notes]
@@ -720,6 +773,7 @@ def recommend_choices(
             "subjects": _list(profile.get("subjects")),
             "directionType": profile.get("directionType") or "综合类",
             "provincePreferences": filters["provinces"],
+            "batchPreferences": filters["batches"],
             "majorCategories": filters["categories"],
             "majorPreferences": filters["majors"],
         },

@@ -1,9 +1,11 @@
-import io
 import os
 import tempfile
 import unittest
+from io import BytesIO
 from pathlib import Path
 from unittest.mock import patch
+from zipfile import ZipFile
+from xml.etree import ElementTree as ET
 
 from backend.app import create_app, server_config_from_env
 from backend.data_store import OFFICIAL_SOURCES
@@ -47,6 +49,21 @@ class AppTests(unittest.TestCase):
         self.assertIn("latestSyncAt", quality)
         self.assertIn("privateProgramCount", quality)
         self.assertIn("cooperationProgramCount", quality)
+        self.assertIn("parseDisplaySourceCount", quality)
+        self.assertIn("parsedDisplaySourceCount", quality)
+        self.assertIn("registeredSourceCount", quality)
+        self.assertIn("parseTargetSourceCount", quality)
+        self.assertIn("parsedParseTargetSourceCount", quality)
+        self.assertIn("showParseCompletion", quality)
+
+    def test_health_only_counts_truly_parse_required_sources_in_parse_completion(self):
+        response = self.client.get("/api/health")
+
+        self.assertEqual(response.status_code, 200)
+        quality = response.json["dataQuality"]
+        self.assertEqual(quality["parseDisplaySourceCount"], 2)
+        self.assertEqual(quality["parsedDisplaySourceCount"], 0)
+        self.assertTrue(quality["showParseCompletion"])
 
     def test_recommend_returns_tiers_and_fallback_ai_for_7_choose_3(self):
         response = self.client.post(
@@ -57,7 +74,7 @@ class AppTests(unittest.TestCase):
                 "subjects": ["物理", "化学", "生物"],
                 "directionType": "理工类",
                 "provincePreferences": [],
-                "majorCategories": ["计算机类", "工科类"],
+                "majorCategories": ["工学"],
                 "majorPreferences": ["计算机科学与技术", "软件工程"],
                 "allowPrivate": True,
                 "allowCooperation": True,
@@ -81,6 +98,25 @@ class AppTests(unittest.TestCase):
 
         self.assertEqual(response.status_code, 400)
         self.assertIn("选科必须正好选择3门", response.json["error"])
+
+    def test_recommend_rejects_impossible_score_and_rank_values(self):
+        base_payload = {
+            "subjects": ["物理", "化学", "生物"],
+            "majorCategories": [],
+            "majorPreferences": [],
+            "allowPrivate": True,
+            "allowCooperation": True,
+        }
+
+        for score in ["-1", "800"]:
+            response = self.client.post("/api/recommend", json={**base_payload, "score": score, "rank": "18000"})
+            self.assertEqual(response.status_code, 400)
+            self.assertIn("高考分数", response.json["error"])
+
+        response = self.client.post("/api/recommend", json={**base_payload, "score": "655", "rank": "0"})
+
+        self.assertEqual(response.status_code, 400)
+        self.assertIn("全省位次", response.json["error"])
 
     def test_recommend_accepts_empty_major_filters_as_unrestricted(self):
         response = self.client.post(
@@ -169,10 +205,10 @@ class AppTests(unittest.TestCase):
                     "city": "杭州",
                     "province": "浙江",
                     "school_province": "浙江",
-                    "required_subjects": "待核验",
-                    "subject": "待核验",
-                    "major_category": "计算机类",
-                    "major_tags": "计算机科学与技术,计算机类",
+                    "required_subjects": "物理,化学",
+                    "subject": "物理,化学",
+                    "major_category": "工学",
+                    "major_tags": "计算机科学与技术,工学",
                     "school_type": "待核验",
                     "cooperation": "否",
                     "min_score": 670 - i,
@@ -202,7 +238,7 @@ class AppTests(unittest.TestCase):
                 "rank": "",
                 "subjects": ["物理", "化学", "生物"],
                 "provincePreferences": ["浙江"],
-                "majorCategories": ["计算机类"],
+                "majorCategories": ["工学"],
                 "majorPreferences": [],
                 "allowPrivate": True,
                 "allowCooperation": True,
@@ -227,20 +263,136 @@ class AppTests(unittest.TestCase):
         self.assertIn("program_note", first_item)
         self.assertNotIn("officialFields", first_item)
 
-    def test_wishlist_annotate_download_name_matches_import_review_area(self):
+    def test_recommend_template_exports_excel_with_frozen_header_and_gray_bold_titles(self):
+        response = self.client.get("/api/recommend/export")
+
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(
+            response.mimetype,
+            "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+        )
+        self.assertIn("recommendation-export-template.xlsx", response.headers["Content-Disposition"])
+
+        with ZipFile(BytesIO(response.data)) as workbook:
+            workbook_xml = ET.fromstring(workbook.read("xl/workbook.xml"))
+            ns = {"main": "http://schemas.openxmlformats.org/spreadsheetml/2006/main"}
+            sheet_name = workbook_xml.find("main:sheets/main:sheet", ns).attrib["name"]
+            self.assertEqual(sheet_name, "志愿表模板")
+
+            sheet_xml = ET.fromstring(workbook.read("xl/worksheets/sheet1.xml"))
+            pane = sheet_xml.find("main:sheetViews/main:sheetView/main:pane", ns)
+            self.assertIsNotNone(pane)
+            self.assertEqual(pane.attrib["topLeftCell"], "A2")
+            self.assertEqual(pane.attrib["state"], "frozen")
+
+            row_values = [
+                cell.find("main:is/main:t", ns).text
+                for cell in sheet_xml.findall("main:sheetData/main:row[@r='1']/main:c", ns)
+            ]
+            self.assertEqual(
+                row_values,
+                [
+                    "序号",
+                    "梯度",
+                    "院校",
+                    "专业",
+                    "院校代码",
+                    "专业代码",
+                    "省份",
+                    "城市",
+                    "批次",
+                    "计划数",
+                    "年份",
+                    "最低分",
+                    "最低位次",
+                    "分差",
+                    "分数段",
+                    "匹配方式",
+                    "来源链接",
+                ],
+            )
+
+            sheet_text = workbook.read("xl/worksheets/sheet1.xml").decode("utf-8")
+            self.assertNotIn("选科要求", sheet_text)
+            self.assertNotIn("学费", sheet_text)
+            self.assertNotIn("备注", sheet_text)
+            self.assertNotIn("排序说明", sheet_text)
+
+            styles_xml = ET.fromstring(workbook.read("xl/styles.xml"))
+            fills = styles_xml.find("main:fills", ns)
+            fonts = styles_xml.find("main:fonts", ns)
+            cell_xfs = styles_xml.find("main:cellXfs", ns)
+            self.assertIsNotNone(fills)
+            self.assertIsNotNone(fonts)
+            self.assertIsNotNone(cell_xfs)
+            self.assertGreaterEqual(int(fills.attrib["count"]), 3)
+            self.assertGreaterEqual(int(fonts.attrib["count"]), 2)
+            self.assertGreaterEqual(int(cell_xfs.attrib["count"]), 2)
+
+    def test_wishlist_export_endpoint_returns_excel_without_removed_columns(self):
         response = self.client.post(
-            "/api/wishlist/annotate",
-            data={
-                "score": "655",
-                "rank": "7800",
-                "subjects": "物理,化学,生物",
-                "file": (io.BytesIO("院校,专业,省份\n不存在大学,虚构专业,浙江\n".encode("utf-8")), "missing.csv"),
+            "/api/wishlist/export",
+            json={
+                "rows": [
+                    {
+                        "sequence": 1,
+                        "tier": "冲刺",
+                        "university": "中国人民大学",
+                        "major": "人工智能",
+                        "schoolCode": "1159",
+                        "majorCode": "021",
+                        "province": "北京",
+                        "city": "北京",
+                        "batch": "第一段",
+                        "planCount": 4,
+                        "year": 2025,
+                        "minScore": 686,
+                        "minRank": 755,
+                        "scoreGap": 20,
+                        "scoreBand": "+15~+20",
+                        "matchLevel": "严格匹配",
+                        "sourceUrl": "https://example.com/source",
+                    }
+                ]
             },
         )
 
         self.assertEqual(response.status_code, 200)
-        self.assertIn("checked-imported-wishlist.csv", response.headers["Content-Disposition"])
+        self.assertEqual(
+            response.mimetype,
+            "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+        )
+        self.assertIn("right-side-80-wishlist.xlsx", response.headers["Content-Disposition"])
 
+        with ZipFile(BytesIO(response.data)) as workbook:
+            sheet_text = workbook.read("xl/worksheets/sheet1.xml").decode("utf-8")
+            self.assertIn("中国人民大学", sheet_text)
+            self.assertNotIn("选科要求", sheet_text)
+            self.assertNotIn("学费", sheet_text)
+            self.assertNotIn("备注", sheet_text)
+            self.assertNotIn("排序说明", sheet_text)
+
+    def test_wishlist_endpoint_saves_and_loads_current_order(self):
+        rows = [
+            {"sequence": 1, "university": "浙江大学", "major": "人工智能"},
+            {"sequence": 2, "university": "杭州电子科技大学", "major": "软件工程"},
+        ]
+
+        save_response = self.client.put("/api/wishlist", json={"rows": rows})
+        load_response = self.client.get("/api/wishlist")
+
+        self.assertEqual(save_response.status_code, 200)
+        self.assertEqual(save_response.json["count"], 2)
+        self.assertEqual(load_response.status_code, 200)
+        self.assertEqual(load_response.json["rows"], rows)
+
+    def test_wishlist_endpoint_rejects_more_than_eighty_rows(self):
+        rows = [{"sequence": index + 1, "university": f"学校{index}", "major": "专业"} for index in range(81)]
+
+        response = self.client.put("/api/wishlist", json={"rows": rows})
+
+        self.assertEqual(response.status_code, 400)
+        self.assertIn("不能超过80个", response.json["error"])
 
 if __name__ == "__main__":
     unittest.main()

@@ -53,14 +53,19 @@ def normalize_profile(data: dict[str, Any], rank_rows: list[dict[str, Any]]) -> 
         score = int(score_text)
     except ValueError as exc:
         raise ValueError("高考分数必须是数字。") from exc
+    if score < 0 or score > 750:
+        raise ValueError("高考分数必须在 0 到 750 之间。")
 
-    rank_text = str(data.get("rank") or "").strip()
+    raw_rank = data.get("rank")
+    rank_text = "" if raw_rank is None else str(raw_rank).strip()
     rank_estimated = False
     if rank_text:
         try:
             rank = int(rank_text)
         except ValueError as exc:
             raise ValueError("全省位次必须是数字。") from exc
+        if rank <= 0:
+            raise ValueError("全省位次必须是大于 0 的数字。")
     else:
         estimated = estimate_rank_from_score(score, rank_rows)
         if estimated is None:
@@ -77,6 +82,7 @@ def normalize_profile(data: dict[str, Any], rank_rows: list[dict[str, Any]]) -> 
         "directionType": str(data.get("directionType") or "综合类").strip(),
         "gender": str(data.get("gender") or "未填写").strip(),
         "provincePreferences": _as_list(data.get("provincePreferences")),
+        "batchPreferences": _as_list(data.get("batchPreferences")),
         "majorCategories": major_categories,
         "majorPreferences": major_preferences,
         "majorPreference": "、".join(major_preferences or major_categories),

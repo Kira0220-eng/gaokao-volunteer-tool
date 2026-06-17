@@ -24,7 +24,9 @@ class SeriousRefactorTests(unittest.TestCase):
         self.assertEqual(response.status_code, 200)
         self.assertGreaterEqual(len(response.json["provinces"]), 31)
         self.assertIn("\u82f1\u8bed", response.json["majors"])
-        self.assertIn("\u8bed\u8a00\u7c7b", response.json["majorCategories"])
+        self.assertIn("\u6587\u5b66", response.json["majorCategories"])
+        self.assertIn("\u5de5\u5b66", response.json["majorCategories"])
+        self.assertNotIn("\u8bed\u8a00\u7c7b", response.json["majorCategories"])
 
     def test_sources_endpoint_lists_official_sources(self):
         response = self.client.get("/api/sources")
@@ -41,7 +43,7 @@ class SeriousRefactorTests(unittest.TestCase):
                 "rank": "7800",
                 "subjects": ["\u7269\u7406", "\u5316\u5b66", "\u751f\u7269"],
                 "provincePreferences": [],
-                "majorCategories": ["\u8ba1\u7b97\u673a\u7c7b"],
+                "majorCategories": ["\u5de5\u5b66"],
                 "majorPreferences": ["\u8ba1\u7b97\u673a\u79d1\u5b66\u4e0e\u6280\u672f"],
                 "allowPrivate": True,
                 "allowCooperation": True,
@@ -65,8 +67,8 @@ class SeriousRefactorTests(unittest.TestCase):
                 "rank": "7800",
                 "subjects": ["\u7269\u7406", "\u5316\u5b66", "\u751f\u7269"],
                 "provincePreferences": ["\u6d59\u6c5f"],
-                "majorCategories": ["\u8ba1\u7b97\u673a\u7c7b"],
-                "majorPreferences": ["\u8ba1\u7b97\u673a\u79d1\u5b66\u4e0e\u6280\u672f"],
+                "majorCategories": ["\u5de5\u5b66"],
+                "majorPreferences": ["\u8ba1\u7b97", "\u8f6f\u4ef6", "\u4eba\u5de5\u667a\u80fd"],
                 "allowPrivate": True,
                 "allowCooperation": True,
             },
@@ -94,7 +96,7 @@ class SeriousRefactorTests(unittest.TestCase):
                 "rank": "6900",
                 "subjects": ["\u7269\u7406", "\u5316\u5b66", "\u751f\u7269"],
                 "provincePreferences": ["\u6d59\u6c5f"],
-                "majorCategories": ["\u8ba1\u7b97\u673a\u7c7b"],
+                "majorCategories": ["\u5de5\u5b66"],
                 "majorPreferences": ["\u8ba1\u7b97\u673a\u79d1\u5b66\u4e0e\u6280\u672f"],
                 "allowPrivate": True,
                 "allowCooperation": True,
@@ -120,7 +122,7 @@ class SeriousRefactorTests(unittest.TestCase):
                 "score": 666,
                 "rank": "6900",
                 "subjects": ["\u7269\u7406", "\u5316\u5b66", "\u751f\u7269"],
-                "majorCategories": ["\u8ba1\u7b97\u673a\u7c7b"],
+                "majorCategories": ["\u5de5\u5b66"],
                 "majorPreferences": [],
                 "allowPrivate": True,
                 "allowCooperation": True,

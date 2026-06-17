@@ -11,7 +11,7 @@
       <div>
         <p class="eyebrow">浙江普通类 · 院校+专业 · 官方来源参考版</p>
         <h1>高考志愿辅助工具</h1>
-        <p class="subtitle">按选科、专业、地域和位次生成参考志愿单位；正式填报前请回到官方来源核对。</p>
+        <p class="subtitle">按分数、位次、选科、专业和地域生成参考志愿单位；正式填报前请回到官方来源核对。</p>
       </div>
       <div class="status-pill" id="healthStatus">正在检查数据</div>
     </header>
@@ -57,7 +57,15 @@
 
           <section class="choice-block">
             <div class="choice-header">
-              <strong>专业大类</strong>
+              <strong>批次</strong>
+              <span>不选表示第一段、第二段都看</span>
+            </div>
+            <div class="chip-grid compact" id="batchChips"></div>
+          </section>
+
+          <section class="choice-block">
+            <div class="choice-header">
+              <strong>专业门类</strong>
               <span id="categoryCount">已选 0 个，不选表示不限</span>
             </div>
             <div class="chip-grid compact" id="categoryChips"></div>
@@ -133,7 +141,7 @@
           </section>
 
           <button class="primary" type="submit">生成参考志愿</button>
-          <p class="form-note" id="formMessage">请先选择 3 门选科；专业大类和具体专业不选表示不限。</p>
+          <p class="form-note" id="formMessage">请先选择 3 门选科；专业门类和具体专业不选表示不限。</p>
         </form>
 
         <section class="source-center">
@@ -152,7 +160,6 @@
             <div class="data-quality-grid" id="dataQualityMetrics">
               <div><strong>-</strong><span>投档线覆盖</span></div>
               <div><strong>-</strong><span>专业映射覆盖率</span></div>
-              <div><strong>-</strong><span>解析完成度</span></div>
               <div><strong>-</strong><span>最近同步时间</span></div>
             </div>
           </section>
@@ -186,6 +193,7 @@
         </div>
 
         <div id="rankNotice" class="notice hidden"></div>
+        <div id="resultStaleNotice" class="notice stale-notice hidden"></div>
         <div id="filterSummary" class="summary hidden"></div>
         <div id="results" class="results-empty">请先填写左侧信息并生成方案。</div>
 
@@ -227,17 +235,6 @@
         <section class="ai-box">
           <h2>解释与核对提醒</h2>
           <div id="aiAdvice" class="advice-empty">生成方案后显示。</div>
-        </section>
-
-        <section class="ai-box">
-          <h2>导入名单核验</h2>
-          <p class="subtitle">上传已有 CSV 名单后，系统只补充梯度、选科是否满足和风险提示；这不是右侧80志愿表导出。</p>
-          <div class="import-box">
-            <a class="download-link" href="/api/wishlist/template">下载 CSV 模板</a>
-            <input id="wishlistFile" type="file" accept=".csv" />
-            <button class="secondary" type="button" id="annotateWishlistButton">导出导入名单核验表</button>
-            <span id="wishlistStatus"></span>
-          </div>
         </section>
       </section>
     </main>
